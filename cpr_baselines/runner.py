@@ -84,7 +84,7 @@ def write_person_scores(query_features, gallery_features, query_offsets, gallery
 
 
 def run_captions(cfg, gallery, queries, gallery_index, person, fingerprint, device, output,
-                 generator_factory=None, text_encoder_factory=SentenceEncoder):
+                 *, query_ids, generator_factory=None, text_encoder_factory=SentenceEncoder):
     store = CaptionStore(cfg, fingerprint["assets"],
                          generator_factory or (lambda: QwenGenerator(cfg, device)))
     if person is None:
@@ -99,7 +99,7 @@ def run_captions(cfg, gallery, queries, gallery_index, person, fingerprint, devi
         "query_offsets": None if query_offsets is None else query_offsets.tolist(),
         "gallery_offsets": None if person is None else person.detections.offsets.tolist(),
         "gallery_image_ids": [row["image_id"] for row in gallery],
-        "query_ids": [row["query_id"] for row in queries]})
+        "query_ids": query_ids})
     generation_metadata = store.metadata()
     store.release()
     encoder = None
@@ -165,7 +165,8 @@ def run(cfg):
         selection = tune_siglip2(cfg, marker, device, output)
         cfg = {**cfg, "composition": {**cfg["composition"], "alpha": selection["image_weight"]}}
         fingerprint["composition"] = cfg["composition"]
-    extra = (run_captions(cfg, gallery, queries, index, person, fingerprint, device, output)
+    query_ids = [row["query_id"] for row in raw_queries]
+    extra = (run_captions(cfg, gallery, queries, index, person, fingerprint, device, output, query_ids=query_ids)
              if cfg["backend"] in {"caption_to_caption", "structured_caption"}
              else run_scene(cfg, gallery, queries, index, fingerprint, device, output))
     if manifest_fingerprint(ROOT) != data_fingerprint:
@@ -174,7 +175,7 @@ def run(cfg):
         "cpr_supervision": cfg["cpr_supervision"], "higher_is_better": True,
         "num_queries": len(queries), "num_gallery": len(gallery),
         "gallery_image_ids": [row["image_id"] for row in gallery],
-        "query_ids": [row["query_id"] for row in queries], "data_fingerprint": data_fingerprint,
+        "query_ids": query_ids, "data_fingerprint": data_fingerprint,
         "image_provenance": {"gallery_image_content_sha256": digest}, "assets": marker,
         "adapter_version": VERSION, "input_fields": "public allowlist; no GT IDs, positives, case labels or target images",
         "runtime": cfg["runtime"], "environment": environment_metadata(device),

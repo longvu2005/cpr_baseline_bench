@@ -75,8 +75,10 @@ def validate_evaluated_result(run, metrics, split_info):
     if run.get("num_gallery", split_info["num_gallery"]) != split_info["num_gallery"]:
         raise ValueError(f"Evaluated gallery count differs from the complete test split: {method}")
     overall = metrics.get("overall", {})
+    if "rcr_split_sha256" in split_info and run.get("split_sha256") != split_info["rcr_split_sha256"]:
+        raise ValueError(f"Different RCR test split: {method}")
     for key in MAIN_COLUMNS[3:]:
-        if key not in overall:
+        if overall.get(key) is None:
             raise ValueError(f"Missing overall metric {key}: {method}")
         format_metric(overall[key])
     cases = metrics.get("cases", {})
@@ -89,14 +91,16 @@ def validate_evaluated_result(run, metrics, split_info):
         if values.get("num_queries", 0) < 1 or (expected is not None and values["num_queries"] != expected):
             raise ValueError(f"Invalid {case} query count: {method}")
         for key in CASE_METRICS:
-            if key not in values:
+            if values.get(key) is None:
                 raise ValueError(f"Missing {case} metric {key}: {method}")
             format_metric(values[key])
     macro = sum(case["Full-mAP"] for case in cases.values()) / len(cases)
-    weighted = sum(case["Full-mAP"] * case["num_queries"] for case in cases.values()) / count
-    if (not math.isclose(macro, overall["Macro-Full-mAP"], abs_tol=1e-12)
-            or not math.isclose(weighted, overall["Full-mAP"], abs_tol=1e-12)):
+    if not math.isclose(macro, overall["Macro-Full-mAP"], rel_tol=0, abs_tol=1e-12):
         raise ValueError(f"Overall Full-mAP disagrees with case metrics: {method}")
+    for key in CASE_METRICS:
+        weighted = sum(case[key] * case["num_queries"] for case in cases.values()) / count
+        if not math.isclose(weighted, overall[key], rel_tol=0, abs_tol=1e-12):
+            raise ValueError(f"Overall {key} disagrees with case metrics: {method}")
 
 
 def validate_person_provenance(provenance, current_data, method_id):
@@ -125,20 +129,23 @@ def validate_person_provenance(provenance, current_data, method_id):
         raise RuntimeError(f"Missing shared selector fingerprint: {method_id}")
 
 
-def collect_results():
+def collect_results(*, root=None):
+    output_dir = OUTPUTS_DIR if root is None else root / "outputs"
+    root = ROOT if root is None else root
     results = []
     person_detection_signature = None
     person_localization_signature = None
     image_signature = None
     scene_signature = None
+    val_images = None
 
-    if not OUTPUTS_DIR.is_dir():
+    if not output_dir.is_dir():
         return results
 
-    split_info = verify_manifest(ROOT, "test")
+    split_info = verify_manifest(root, "test")
     current_data = split_info["fingerprint"]
 
-    for method_dir in sorted(OUTPUTS_DIR.iterdir()):
+    for method_dir in sorted(output_dir.iterdir()):
         if not method_dir.is_dir():
             continue
         if method_dir.name == TEXTFREE_DIAGNOSTIC_METHOD:
@@ -162,23 +169,20 @@ def collect_results():
 
         if not run_path.is_file():
             raise RuntimeError(
-                f"Missing evaluated run metadata next to {metrics_path.relative_to(ROOT)}: "
-                f"expected {run_path.relative_to(ROOT)}"
+                f"Missing evaluated run metadata next to {metrics_path.relative_to(root)}: "
+                f"expected {run_path.relative_to(root)}"
             )
         run = load_json(run_path)
-        if run.get("result_protocol") != RESULT_PROTOCOL or not current_implementation(run, ROOT):
+        if run.get("result_protocol") != RESULT_PROTOCOL or not current_implementation(run, root):
             print(f"Skipping previous-pipeline result: {method_dir.name}")
             continue
-        provenance = run.get("shared_person_protocol", {})
-        if method_dir.name in RCR_SCENE_CLIP_METHODS:
-            try:
-                identity = require_scene_run(run)
-            except RuntimeError:
-                print(f"Skipping previous scene CLIP: {method_dir.name}")
+        native = root / "runs" / method_dir.name / "run.json"
+        if native.parent.is_dir():
+            latest = load_json(native) if native.is_file() else {}
+            if {"split": "test", "data_protocol": DATA_PROTOCOL, **latest} != run:
+                print(f"Skipping result superseded by a local inference attempt: {method_dir.name}")
                 continue
-            if scene_signature is not None and identity != scene_signature:
-                raise RuntimeError("Scene branches used different HF assets/runtime")
-            scene_signature = identity
+        provenance = run.get("shared_person_protocol", {})
         if method_dir.name in PERSON_METHODS and (
                 not isinstance(provenance, dict) or provenance.get("version") != PROTOCOL_VERSION):
             print(f"Skipping legacy/different-protocol result: {method_dir.name}; rerun this baseline.")
@@ -186,7 +190,7 @@ def collect_results():
         metric_method = metrics.get("method")
         run_method = run.get("method")
         if not isinstance(run_method, str) or not run_method:
-            raise ValueError(f"Missing method id in {run_path.relative_to(ROOT)}")
+            raise ValueError(f"Missing method id in {run_path.relative_to(root)}")
         if metric_method != run_method:
             raise ValueError(
                 f"Method mismatch for {method_dir.name}: metrics={metric_method!r}, "
@@ -207,10 +211,33 @@ def collect_results():
             raise RuntimeError(f"Run is outside the RCR test protocol: {run_method}")
         validation = run.get("validation_fingerprint")
         if validation is not None or run.get("cpr_supervision") == "Val only":
-            if validation != verify_manifest(ROOT, "val")["fingerprint"]:
+            val_info = verify_manifest(root, "val")
+            if validation != val_info["fingerprint"] or (
+                "rcr_split_sha256" in val_info and run.get("validation_sha256") != val_info["rcr_split_sha256"]
+            ):
                 print(f"Skipping previous-validation result: {run_method}; rerun selection.")
                 continue
 
+            images = run.get("validation_image_sha256")
+            if not isinstance(images, str) or not re.fullmatch(r"[0-9a-f]{64}", images):
+                raise ValueError(f"Missing validation image checksum: {run_method}")
+            if val_images is not None and images != val_images:
+                raise ValueError("Tuned methods used different validation images")
+            val_images = images
+
+        if method_dir.name in RCR_SCENE_CLIP_METHODS:
+            try:
+                identity = require_scene_run(run)
+            except RuntimeError:
+                print(f"Skipping previous scene CLIP: {method_dir.name}")
+                continue
+            assets = run.get("assets_snapshot")
+            if not isinstance(assets, dict):
+                raise ValueError(f"Missing shared CLIP asset snapshot: {run_method}")
+            signature = (identity, assets.get("rcr_scene"))
+            if scene_signature is not None and signature != scene_signature:
+                raise RuntimeError("Scene branches used different HF assets/runtime or gallery features")
+            scene_signature = signature
         method_id = run_method
         if method_id in PERSON_METHODS:
             validate_person_provenance(provenance, current_data, method_id)
@@ -253,6 +280,8 @@ def collect_results():
             or ""
         )
         protocol_label = "Shared RCR boxes" if method_id in PERSON_METHODS else "Native scene v1"
+        if method_id == "imagine_seek":
+            protocol_label = "Scene, per-query IP-CIR"
         if method_id == "instruct_reid_setmatch" and not run.get("setmatch", {}).get("calibration_provenance"):
             protocol_label += "; uncalibrated unmatched"
 

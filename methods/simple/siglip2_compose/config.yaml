@@ -13,7 +13,7 @@ prepared_marker: checkpoints/siglip2_compose/prepared.json
 composition:
   text_field: text
   alpha: 0.5
-  alpha_selection: validation_full_map
+  alpha_selection: validation_checkpoint_score
   formula: normalize(alpha*normalize(image)+(1-alpha)*normalize(text))
   max_text_tokens: 64
 tuning:

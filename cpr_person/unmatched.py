@@ -3,9 +3,8 @@
 from __future__ import annotations
 
 import numpy as np
-from statistics import fmean
 
-from evaluate import full_relevance, rank_scores, average_precision
+from evaluate import full_relevance, rank_scores, average_precision, selection_metrics
 from .matching import partial_setmatch_sum
 from .cache import atomic_json
 
@@ -85,21 +84,19 @@ def select_unmatched(
             aps[j, qi] = average_precision(rank_scores(scores, self_index), positives)
     if not queries:
         raise ValueError("Validation queries must be nonempty")
-    means = [fmean(row) for row in aps]
-    best = max(range(len(grid)), key=lambda i: (means[i], -grid[i]))
+    trials = [{"unmatched_score": float(b), **selection_metrics(row, queries)}
+              for b, row in zip(grid, aps, strict=True)]
+    best = max(trials, key=lambda row: (row["checkpoint_score"], -row["unmatched_score"]))
     result = {
         "schema": "instruct-native-unmatched-val-v1",
         "selection_split": "val",
-        "metric": "Full-mAP",
+        "metric": "checkpoint_score",
         "pairwise_metric": "negative_squared_euclidean",
-        "selected_unmatched_score": float(grid[best]),
+        "selected_unmatched_score": best["unmatched_score"],
         "tie_break": "smallest_native_score",
         "validation_fingerprint": fingerprint,
         "num_queries_with_any_shortage": affected,
-        "trials": [
-            {"unmatched_score": float(b), "Full-mAP": float(m)}
-            for b, m in zip(grid, means, strict=True)
-        ],
+        "trials": trials,
     }
     atomic_json(output, result)
     return result

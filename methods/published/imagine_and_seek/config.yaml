@@ -1,5 +1,5 @@
 method: imagine_seek
-display_name: Imagine and Seek (LDRE-L + IP-CIR, mounted-assets streaming CPR adapter)
+display_name: Imagine and Seek (LDRE-L + IP-CIR, per-query RCR adaptation)
 group: Published Baselines
 cpr_supervision: 'No'
 

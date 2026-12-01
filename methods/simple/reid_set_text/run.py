@@ -9,7 +9,7 @@ CLIP-ReID MSMT17 embeddings, shared Subject localization and Partial SetMatch).
 The semantic branch is global OpenAI CLIP ViT-B/32 text-to-gallery similarity.
 By default alpha is fixed, so the baseline is label-free and runnable from a
 clean benchmark checkout. An optional validation mode can select alpha by
-Full-mAP on a genuinely separate validation manifest. Test/evaluation positive
+The RCR checkpoint score on a genuinely separate validation manifest. Test/evaluation positive
 labels are never used for alpha selection.
 """
 
@@ -32,7 +32,7 @@ ROOT = Path(__file__).resolve().parents[3]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from evaluate import full_map
+from evaluate import score_validation
 from cpr_baselines.provenance import execution_identity
 from cpr_person.validation import verify_tuning_manifests
 from benchmark_data import manifest_image_digest
@@ -319,6 +319,8 @@ def select_alpha(
     clip_scores: np.ndarray,
 ) -> tuple[float, dict[str, Any], bool]:
     selection = cfg["fusion"]["alpha_selection"]
+    if selection["metric"] != "checkpoint_score":
+        raise ValueError("Expected RCR checkpoint_score selection")
     result_path = resolve_path(str(selection["result"]))
     fingerprint = alpha_fingerprint(
         cfg=cfg,
@@ -345,34 +347,27 @@ def select_alpha(
     validate_score_matrix(clip_scores, expected_shape, "validation CLIP scores")
 
     results: list[dict[str, float]] = []
-    best_alpha: float | None = None
-    best_map = -math.inf
     for value in [float(x) for x in selection["grid"]]:
         if not 0.0 <= value <= 1.0:
             raise ValueError(f"alpha grid contains invalid value {value}")
         fused = value * np.asarray(reid_scores) + (1.0 - value) * np.asarray(clip_scores)
-        metric = full_map(fused, gallery, queries)
-        results.append({"alpha": value, "Full-mAP": metric})
-        if metric > best_map + 1e-12:
-            best_map = metric
-            best_alpha = value
-        elif abs(metric - best_map) <= 1e-12 and best_alpha is not None and value < best_alpha:
-            best_alpha = value
-    if best_alpha is None:
-        raise RuntimeError("Alpha selection produced no candidate")
+        results.append({"alpha": value, **score_validation(fused, gallery, queries)})
+    best = max(results, key=lambda row: (row["checkpoint_score"], -row["alpha"]))
+    best_alpha = best["alpha"]
     payload = {
         "method": METHOD_ID,
         "selection_split": "val",
-        "selection_metric": "Full-mAP",
+        "selection_metric": "checkpoint_score",
         "selected_alpha": float(best_alpha),
-        "selected_full_map": float(best_map),
+        "selected_full_map": best["Full-mAP"],
+        "checkpoint_score": best["checkpoint_score"],
         "tie_break": str(selection["tie_break"]),
         "candidates": results,
         "fingerprint": fingerprint,
     }
     write_json(result_path, payload)
     print(
-        f"Selected alpha={best_alpha:.2f} on validation Full-mAP={best_map:.6f}",
+        f"Selected alpha={best_alpha:.2f} on validation checkpoint_score={best['checkpoint_score']:.6f}",
         flush=True,
     )
     return float(best_alpha), payload, False
@@ -684,7 +679,7 @@ def main() -> None:
                 "selection_mode": alpha_mode,
                 "fixed_alpha": float(alpha) if alpha_mode == "fixed" else None,
                 "selection_split": "val" if alpha_mode == "validation" else None,
-                "selection_metric": "Full-mAP" if alpha_mode == "validation" else None,
+                "selection_metric": "checkpoint_score" if alpha_mode == "validation" else None,
                 "selection_result": (
                     rel(resolve_path(str(selection_cfg["result"])))
                     if alpha_mode == "validation"

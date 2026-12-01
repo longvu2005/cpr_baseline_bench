@@ -2,7 +2,7 @@
 
 Paper: **Imagine and Seek: Improving Composed Image Retrieval with an Imagined Proxy** (CVPR 2025).
 
-This implementation targets the released **LDRE-L + IP-CIR** configuration while adapting only the dataset boundary needed for the CPR benchmark. It uses the released Imagine-and-Seek source pinned at `LeyRio/Imagine-and-Seek@2f615824bd7a6958083c85d8ad5e5e20549e22cb` and does **not** train or tune on CPR labels.
+This RCR adaptation uses **LDRE-L + IP-CIR** from `LeyRio/Imagine-and-Seek@2f615824bd7a6958083c85d8ad5e5e20549e22cb`. It uses the full reference scene for proxy generation and computes retrieval statistics independently for each query. All settings are fixed without CPR labels.
 
 ## Status
 
@@ -92,7 +92,10 @@ S_b = S_t * S_p
 S_f = lambda * S_t + (1-lambda) * S_b
 ```
 
-The method writes a **complete** `Q × G` score matrix and does not remove the query image internally; exclusion remains evaluator-owned.
+The RCR adaptation computes the caption weights and maxima separately for each
+query. Caption debiasing uses the eligible gallery after reference exclusion.
+A zero direction contributes zero to the proxy. The method writes a complete
+`Q × G` score matrix for the common evaluator.
 
 ## Environment isolation
 

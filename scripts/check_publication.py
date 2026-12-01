@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 from pathlib import Path
 import sys
 
@@ -26,7 +27,7 @@ def audit_artifacts(root=ROOT, methods=None):
         current_implementation,
         require_aligned_run,
     )
-    from evaluate import validate_score_matrix, validate_run_order
+    from evaluate import evaluate_scores, validate_run_order
     from run_baseline import discover_methods
 
     methods = discover_methods() if methods is None else methods
@@ -35,8 +36,8 @@ def audit_artifacts(root=ROOT, methods=None):
     gm, qm = split_paths(root, "test")
     gallery, queries = load_jsonl(gm), load_jsonl(qm)
     images = gallery_image_digest(root, gallery)
+    validation_images = None
     results = []
-    batch = read_json(root / "runs/batch_status.json")
     for method in methods:
         name = method.method_id
         failures = []
@@ -45,11 +46,6 @@ def audit_artifacts(root=ROOT, methods=None):
             directory / "metrics.json"
         )
         try:
-            if (
-                isinstance(batch, dict)
-                and batch.get(name, {}).get("state") != "completed"
-            ):
-                raise ValueError("latest all-method batch did not complete this method")
             if not isinstance(run, dict) or not isinstance(metrics, dict):
                 raise ValueError("missing completed inference/evaluation artifacts")
             if run.get(
@@ -72,6 +68,8 @@ def audit_artifacts(root=ROOT, methods=None):
                 or receipt.get("synthetic_model_substitution") is not False
             ):
                 raise ValueError("missing full native execution receipt")
+            if run != read_json(root / "runs" / name / "run.json"):
+                raise ValueError("evaluated result differs from the latest completed inference")
             if metrics.get("run_metadata_sha256") != canonical_hash(run):
                 raise ValueError("metrics/run receipt differ")
             if (
@@ -79,16 +77,28 @@ def audit_artifacts(root=ROOT, methods=None):
                 and run.get("validation_fingerprint") != val
             ):
                 raise ValueError("missing current val-only selection")
+            if run.get("validation_fingerprint") is not None:
+                if validation_images is None:
+                    val_gallery, _ = split_paths(root, "val")
+                    validation_images = gallery_image_digest(root, load_jsonl(val_gallery))
+                if run.get("validation_image_sha256") != validation_images:
+                    raise ValueError("wrong current validation image bytes")
             scores = root / "runs" / name / "scores.npy"
             if (
                 run.get("scores_sha256") != sha256_file(scores)
                 or metrics.get("scores_sha256") != run["scores_sha256"]
             ):
                 raise ValueError("score artifact checksum differs")
-            validate_score_matrix(
-                np.load(scores, mmap_mode="r", allow_pickle=False),
-                (len(queries), len(gallery)),
-            )
+            predictions = np.load(scores, mmap_mode="r", allow_pickle=False)
+            computed = evaluate_scores(predictions, gallery, queries)
+            build_tables.validate_evaluated_result(run, metrics, info)
+            if metrics["cases"].keys() != computed["cases"].keys():
+                raise ValueError("published cases differ from reevaluation")
+            groups = [(metrics["overall"], computed["overall"])]
+            groups.extend((metrics["cases"][case], values) for case, values in computed["cases"].items())
+            if any(not math.isclose(saved[key], value, rel_tol=0, abs_tol=1e-12)
+                   for saved, actual in groups for key, value in actual.items()):
+                raise ValueError("published metrics differ from reevaluation of the saved scores")
             validate_run_order(run, gallery, queries)
             recorded_images = (
                 run.get("shared_person_protocol", {})
@@ -113,7 +123,6 @@ def audit_artifacts(root=ROOT, methods=None):
             from cpr_baselines.native_assets import require_current_assets
 
             require_current_assets(run, root)
-            build_tables.validate_evaluated_result(run, metrics, info)
             if name == "instruct_reid_setmatch":
                 match = run.get("setmatch", {})
                 if match.get(
@@ -170,9 +179,20 @@ def audit_artifacts(root=ROOT, methods=None):
                 "blockers": failures,
             }
         )
+    blockers = []
+    if all(row["artifact_checks_passed"] for row in results):
+        try:
+            accepted = {row["method_id"] for row in build_tables.collect_results(root=root)}
+            missing = sorted({row["method"] for row in results} - accepted)
+            if missing:
+                blockers.append("missing comparable table rows: " + ", ".join(missing))
+        except (ValueError, RuntimeError, KeyError, OSError, TypeError) as error:
+            blockers.append(str(error))
     return {
         "schema": "publication-artifacts-v1",
+        "global_blockers": blockers,
         "all_methods_complete": len(methods) == 29
+        and not blockers
         and all(x["artifact_checks_passed"] for x in results),
         "num_methods": len(methods),
         "results": results,

@@ -45,7 +45,7 @@ def public_inputs(gallery, queries):
     q = []
     for row in queries:
         q.append({key: row[key] for key in
-                  ("query_id", "image_id", "text", "final_desc", "final_change", "relation_text")
+                  ("image_id", "text", "final_desc", "final_change", "relation_text")
                   if key in row})
         q[-1]["subjects"] = [{key: subject[key] for key in
                               ("subject_id", "select_text", "modify_text") if key in subject}
@@ -54,7 +54,8 @@ def public_inputs(gallery, queries):
     if len(ids) != len(set(ids)):
         raise ValueError("Duplicate gallery image IDs")
     index = {key: i for i, key in enumerate(ids)}
-    query_ids = [row["query_id"] for row in q]
+    # Canonical sample IDs can contain the reviewed seed target. Keep them in receipts only.
+    query_ids = [row["query_id"] for row in queries]
     if len(query_ids) != len(set(query_ids)):
         raise ValueError("Duplicate query IDs")
     if any(row["image_id"] not in index for row in q):
@@ -65,7 +66,7 @@ def public_inputs(gallery, queries):
 def query_text(query, field="text"):
     text = query.get(field)
     if not isinstance(text, str) or not text.strip():
-        raise ValueError(f"Empty public query field {field!r}: {query.get('query_id')}")
+        raise ValueError(f"Empty public query field {field!r}")
     return text.strip()
 
 

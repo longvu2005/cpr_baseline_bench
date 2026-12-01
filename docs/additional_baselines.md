@@ -63,7 +63,7 @@ To use a read-only mount for the projected boxes and memberships, set
   selection/modification text. GT person IDs, target IDs/images, positive sets
   and case labels are excluded from model input.
 - All models are frozen. SigLIP2 selects one global fusion weight on the complete
-  RCR validation split by Full-mAP, using the same 21-weight grid and tie rule as
+  RCR validation split by the RCR checkpoint score, using the same 21-weight grid and tie rule as
   CLIP Early Fusion. No test-label tuning, benchmark training, retrieval feedback
   to Qwen, or query-specific fusion selection is used.
 - Scores cover the full gallery and retain a finite reference-image entry. Only

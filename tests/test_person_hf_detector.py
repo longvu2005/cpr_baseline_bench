@@ -278,6 +278,8 @@ def test_runner_requires_rcr_index_only_for_person_methods(tmp_path,monkeypatch,
     if method == 'structured_caption_retrieval':
         (directory/'prepare_person_cache.py').touch()
     monkeypatch.setattr(runner,'ROOT',tmp_path)
+    monkeypatch.setattr(runner, 'verify_manifest',
+                        lambda root, split: {'fingerprint': {}, 'rcr_split_sha256': 'f' * 64})
     monkeypatch.delenv('CPR_DETECTOR_PYTHON',raising=False)
     monkeypatch.setattr(runner,'ensure_gallery_layout',lambda *a,**k:tmp_path/'gallery')
     monkeypatch.setattr(runner,'describe_gallery_link',lambda *a:'test gallery')
@@ -333,7 +335,9 @@ def test_worker_builds_gallery_then_cache_hit_avoids_forward(toy_protocol,monkey
 
 def test_detection_change_invalidates_localization_and_fafa_features(toy_protocol,tmp_path):
     from cpr_person.adapter import load_person_context
-    from test_person_integrations import function
+    from test_person_integrations import ROOT, function
+    from cpr_person.cache import sha256_file
+    from cpr_person.fafa_text import PROPOSED_TEXT_POLICY
     import hashlib
     cfg,gallery,queries,gm,qm,calls,selector = toy_protocol
     first = load_person_context(gallery,queries,gm,qm,'cpu')
@@ -342,7 +346,8 @@ def test_detection_change_invalidates_localization_and_fafa_features(toy_protoco
     assert first.detections.path != second.detections.path
     assert first.localization.path != second.localization.path
     build = function('methods/published/fafa_setmatch/run.py','build_stage_caches',{
-        'hashlib':hashlib,'json':json,'resolve_config_path':lambda p:Path(p),
+        'hashlib':hashlib,'json':json,'ROOT':ROOT,'sha256_file':sha256_file,
+        'PROPOSED_TEXT_POLICY':PROPOSED_TEXT_POLICY,'resolve_config_path':lambda p:Path(p),
         'checkpoint_identity':lambda p:'same-native-checkpoint'})
     native = {'checkpoint':{'path':'unchanged.pt','max_txt_len':128},'source':{'commit':'unchanged'}}
     before = build(native,gm,qm,tmp_path,first)[1]['keys']

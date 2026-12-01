@@ -3,7 +3,6 @@ import json
 
 import numpy as np
 import pytest
-import yaml
 
 from benchmark_data import manifest_fingerprint
 from cpr_baselines import siglip2_tuning
@@ -22,6 +21,7 @@ def test_siglip2_query_composition_uses_selected_alpha():
 
 
 def test_siglip2_tunes_on_val_only_and_reuses_verified_receipt(tmp_path, monkeypatch):
+    pytest.importorskip("torch")
     val = tmp_path / "data" / "val"
     val.mkdir(parents=True)
     gallery = [
@@ -56,7 +56,7 @@ def test_siglip2_tunes_on_val_only_and_reuses_verified_receipt(tmp_path, monkeyp
             return np.array([[0., 1.]], np.float32)
     encoder = Encoder()
     cfg = {"method": "siglip2_compose", "cpr_supervision": "Val only",
-           "composition": {"alpha": 0.5, "alpha_selection": "validation_full_map",
+           "composition": {"alpha": 0.5, "alpha_selection": "validation_checkpoint_score",
                            "text_field": "text", "max_text_tokens": 64,
                            "formula": "normalize(alpha*normalize(image)+(1-alpha)*normalize(text))"},
            "tuning": {"image_weights": [i / 20 for i in range(21)]},

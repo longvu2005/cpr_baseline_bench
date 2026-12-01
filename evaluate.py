@@ -70,15 +70,34 @@ def full_relevance(query, gallery_index):
     return self_index, positives
 
 
-def full_map(scores, gallery, queries):
-    """Full-mAP used by validation selectors, with the official tie and self rules."""
+def full_ap_values(scores, gallery, queries):
+    """Full AP per query, in canonical order, after reference exclusion."""
     validate_score_matrix(scores, (len(queries), len(gallery)))
     gallery_index = {row["image_id"]: i for i, row in enumerate(gallery)}
     relevance = (full_relevance(query, gallery_index) for query in queries)
-    return fmean(
+    return (
         average_precision(rank_scores(row, self_index), positives)
         for row, (self_index, positives) in zip(scores, relevance, strict=True)
     )
+
+
+def full_map(scores, gallery, queries):
+    return fmean(full_ap_values(scores, gallery, queries))
+
+
+def selection_metrics(aps, queries):
+    """RCR checkpoint criterion on every validation query and every present case."""
+    values = list(aps)
+    by_case = defaultdict(list)
+    for ap, query in zip(values, queries, strict=True):
+        by_case[query["case"]].append(ap)
+    full = fmean(values)
+    macro = fmean(fmean(group) for group in by_case.values())
+    return {"Full-mAP": full, "Macro-Full-mAP": macro, "checkpoint_score": (full + macro) / 2}
+
+
+def score_validation(scores, gallery, queries):
+    return selection_metrics(full_ap_values(scores, gallery, queries), queries)
 
 
 def validate_run_order(run, gallery, queries):
@@ -151,8 +170,11 @@ def main():
         raise ValueError("Previous/incomplete pipeline; rerun through run_baseline.py")
     if run.get("method") != method or run.get("higher_is_better") is not True:
         raise ValueError("run.json does not identify the requested descending-score method")
-    if run.get("split", "test") != "test" or run.get("data_fingerprint") != test["fingerprint"]:
+    if (run.get("split", "test") != "test" or run.get("data_protocol", DATA_PROTOCOL) != DATA_PROTOCOL
+            or run.get("data_fingerprint") != test["fingerprint"]):
         raise ValueError("Scores do not match the current test manifests. Rerun inference.")
+    if "rcr_split_sha256" in test and run.get("split_sha256") != test["rcr_split_sha256"]:
+        raise ValueError("Scores refer to a different RCR test split")
     require_aligned_run(run, method)
     validate_run_order(run, gallery, queries)
     image_digest = run.get("shared_person_protocol", {}).get("detections_fingerprint", {}).get(
@@ -165,7 +187,7 @@ def main():
             raise ValueError("Selection does not match the current validation split. Rerun tuning.")
     scores_path = directory / "scores.npy"
     score_digest = sha256_file(scores_path)
-    if run.get("scores_sha256", score_digest) != score_digest:
+    if run.get("scores_sha256") != score_digest:
         raise ValueError("Score bytes differ from run.json. Rerun inference.")
     scores = np.load(scores_path, mmap_mode="r", allow_pickle=False)
     evaluated_run = {**run, "split": "test", "data_protocol": DATA_PROTOCOL,

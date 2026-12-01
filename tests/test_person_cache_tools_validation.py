@@ -123,7 +123,7 @@ def test_selector_worker_consumes_the_correct_split_and_writes_verified_cache(to
     p.localization.path.unlink()
     p.localization.path.with_name(p.localization.path.name+".meta.json").unlink()
     monkeypatch.setenv("CPR_SCENE_CLIP_PYTHON", __import__("sys").executable)
-    monkeypatch.setattr("cpr_baselines.provenance.probe_runtime",lambda _: {})
+    monkeypatch.setattr("cpr_baselines.provenance.probe_runtime",lambda _, **kw: {})
     monkeypatch.setattr("cpr_baselines.provenance.runtime_identity",lambda: {})
     runtime=tmp_path/"fixed-tokenizer";runtime.mkdir()
     for name,version in cfg["selector"]["tokenizer_packages"].items():
@@ -132,8 +132,10 @@ def test_selector_worker_consumes_the_correct_split_and_writes_verified_cache(to
     monkeypatch.setattr(worker,"validate_tokenizer",lambda selector:runtime)
     monkeypatch.setattr(worker,"ClipSelector",lambda *args:ToySelector())
     def subprocess_run(command,**kwargs):
+        assert "-E" in command and "-s" in command
         assert command[command.index("--gallery-manifest")+1]==str(gm)
-        monkeypatch.setattr("sys.argv",["selector_worker",*command[3:]])
+        module = command.index("cpr_person.selector_worker")
+        monkeypatch.setattr("sys.argv",["selector_worker",*command[module+1:]])
         worker.main()
     monkeypatch.setattr("cpr_person.localization.subprocess.run",subprocess_run)
     result=get_localization(queries,qm,gallery,p.detections,"cpu",cfg=cfg)

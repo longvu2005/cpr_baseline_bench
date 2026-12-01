@@ -18,7 +18,7 @@ fusion:
   formula: alpha * reid_set + (1 - alpha) * generated_proxy_similarity
   score_normalization: none
   alpha_selection:
-    metric: Full-mAP
+    metric: checkpoint_score
     grid:
     - 0.0
     - 0.05

@@ -394,7 +394,7 @@ def generate_or_load_edited_queries(
                 source = image.convert("RGB")
             prompt = fixed_prompt(cfg, str(query[cfg["generator"]["input_text_field"]]))
             edited = generate_one_image(pipe, source, prompt, negative_prompt, cfg, device)
-            out_path = cache_dir / f"{qi:05d}_{query['query_id']}.{image_suffix}"
+            out_path = cache_dir / f"{qi:05d}.{image_suffix}"
             save_format = str(cfg["generator"].get("output", {}).get("image_format", "PNG")).upper()
             edited.save(out_path, format=save_format)
             row = {

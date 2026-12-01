@@ -203,7 +203,7 @@ def get_localization(queries, query_manifest, gallery, detections, device, *, se
     if selector is None:
         from cpr_baselines.scene_runtime import scene_python
         from cpr_baselines.provenance import probe_runtime
-        os.environ["CPR_SELECTOR_RUNTIME"] = json.dumps(probe_runtime(scene_python()), sort_keys=True)
+        os.environ["CPR_SELECTOR_RUNTIME"] = json.dumps(probe_runtime(scene_python(), isolated=True), sort_keys=True)
     fingerprint = localization_fingerprint(query_manifest, detections, cfg)
     cache = StageCache("query_localization", fingerprint)
 
@@ -234,7 +234,7 @@ def get_localization(queries, query_manifest, gallery, detections, device, *, se
                 raise ValueError("Selector inference requires the detection gallery manifest from get_detections")
             # Fresh imports in the worker use the fixed selector tokenizer,
             # regardless of a native model's already-imported ftfy version.
-            subprocess.run([scene_python(),"-m","cpr_person.selector_worker",
+            subprocess.run([scene_python(),"-E","-s","-m","cpr_person.selector_worker",
                 "--gallery-manifest",str(detections.gallery_manifest),
                 "--query-manifest",str(resolve(query_manifest)), "--detections",str(detections.path),
                 "--cache-dir",str(cache.directory),"--device",str(device)],cwd=ROOT,check=True)

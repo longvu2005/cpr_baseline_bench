@@ -45,7 +45,6 @@ os.environ["TRANSFORMERS_OFFLINE"] = "1"
 import gc  # noqa: E402
 import hashlib  # noqa: E402
 import json  # noqa: E402
-import re  # noqa: E402
 import subprocess  # noqa: E402
 from typing import Any, Sequence  # noqa: E402
 
@@ -127,11 +126,6 @@ def sha256(path: Path) -> str:
         for chunk in iter(lambda: f.read(8 * 1024 * 1024), b""):
             h.update(chunk)
     return h.hexdigest()
-
-
-def safe_name(value: Any) -> str:
-    text = re.sub(r"[^A-Za-z0-9_.-]+", "_", str(value))
-    return text[:120] or "query"
 
 
 def gallery_path(row: dict[str, Any], gi: int) -> Path:
@@ -415,7 +409,7 @@ def generate_queries(
 
         source_path = gallery_path(gallery[gindex[source_id]], gindex[source_id])
         qid = q.get("query_id", qi)
-        edited_path = out_dir / f"{qi:05d}_{safe_name(qid)}.png"
+        edited_path = out_dir / f"{qi:05d}.png"
         edited = bagel.edit_image_no_think(str(source_path), instruction)["image"]
         edited.save(edited_path)
         rows.append({

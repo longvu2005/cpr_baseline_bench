@@ -131,6 +131,10 @@ def test_hf_letterbox_globals_and_rcr_cache_parity_with_real_weights(
     # RCR's own builder writes no image digests; reuse must still work.
     assert proof["native_global_features_only"]
     assert proof["image_binding"] == "rcr_gallery_order"
+    # The synthetic RCR cache belongs to this full gallery, even when the
+    # checkout already has the real benchmark manifests installed.
+    monkeypatch.setattr("cpr_baselines.scene_clip.read_json",
+                        lambda path: {"rcr_gallery_ids_sha256": canonical_hash(ids)})
     monkeypatch.setenv("CPR_RCR_SCENE_CACHE", str(cache))
     monkeypatch.setenv("CPR_SCENE_CACHE_ROOT", str(tmp_path / "shared"))
     gm = tmp_path / "gallery.jsonl"
@@ -191,9 +195,9 @@ def test_hf_text_and_subprocess_facade_match_rcr_native_globals(tmp_path):
     np.testing.assert_allclose(facade, expected, rtol=1e-5, atol=1e-5)
 
 
-def test_openai_selector_matches_rcr_pretrained_crop_and_text_features(tmp_path):
+def test_openai_selector_matches_pretrained_crop_and_text_features(tmp_path):
     import torch
-    from rcr.baselines.clip import load_clip
+    import clip
     from cpr_person.localization import ClipSelector
     from cpr_person.detection import crop_person
     from cpr_person.cache import sha256_file
@@ -206,7 +210,7 @@ def test_openai_selector_matches_rcr_pretrained_crop_and_text_features(tmp_path)
         for box in ((-3.5, 0.5, 140.5, 38.5), (0, 0, 41.25, 36.75))
     ]
     texts = ["the person on the left", "a woman wearing a red hat"]
-    clip, model, preprocess = load_clip(OPENAI, torch.device("cpu"))
+    model, preprocess = clip.load(str(OPENAI), device="cpu", jit=False)
     with torch.inference_mode():
         expected_i = torch.nn.functional.normalize(
             model.encode_image(torch.stack([preprocess(i) for i in crops])).float(),

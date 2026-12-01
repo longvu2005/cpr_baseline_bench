@@ -1,4 +1,5 @@
 from pathlib import Path
+import os
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -12,6 +13,17 @@ from PIL import Image
 from cpr_person.cache import sha256_file
 from cpr_person.detection import Detections, get_detections, protocol_config
 from cpr_person.localization import get_localization
+
+
+@pytest.fixture
+def legacy_rcr():
+    root = Path(os.environ.get("CPR_TEST_RCR_LEGACY_REPO",
+                               os.environ.get("CPR_TEST_RCR_REPO", "/nonexistent")))
+    if not (root / "src/rcr/baselines/fafa_adapter.py").is_file():
+        if "CPR_TEST_RCR_LEGACY_REPO" in os.environ:
+            pytest.fail("CPR_TEST_RCR_LEGACY_REPO lacks the historical FAFA adapter")
+        pytest.skip("Set CPR_TEST_RCR_LEGACY_REPO for historical adapter parity")
+    return root.resolve()
 
 
 class ToySelector:

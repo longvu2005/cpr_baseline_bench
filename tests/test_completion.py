@@ -15,7 +15,7 @@ from cpr_baselines.api_trace import complete, validate_cached
 
 def test_val_penalty_selection_preserves_native_scores_and_native_scale(tmp_path):
     gallery = [{"image_id": str(i)} for i in range(4)]
-    queries = [{"query_id": "q", "image_id": "0", "full_positive_ids": ["2"]}]
+    queries = [{"query_id": "q", "case": "DUAL", "image_id": "0", "full_positive_ids": ["2"]}]
     offsets = np.array([0, 2, 3, 5, 5])
     pairs = np.array(
         [[-2e4, -3e4, -1e3, -1.5e4, -2e4], [-3e4, -2e4, -2e3, -2e4, -1.5e4]], np.float32

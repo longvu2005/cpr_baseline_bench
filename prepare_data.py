@@ -163,10 +163,10 @@ def import_final(final_dir, root):
         if path.parts[0] in by_split:
             by_split[path.parts[0]].append((image_id, path))
     eligible = {image_id for rows in by_split.values() for image_id, _ in rows}
-    identities = defaultdict(set)
+    heads = defaultdict(list)
     for head in load_jsonl(final_dir / "head_boxes.jsonl"):
         if head["image_id"] in eligible:
-            identities[head["image_id"]].add(head["identity_id"])
+            heads[head["image_id"]].append(head)
 
     data = root / "data"
     data.mkdir(parents=True, exist_ok=True)
@@ -198,11 +198,12 @@ def import_final(final_dir, root):
                     "image_id": image_id,
                     "path": str(PurePosixPath("data/gallery") / path),
                     "source_split": split.upper(),
-                    "person_ids": sorted(identities[image_id]),
+                    "person_ids": sorted({head["identity_id"] for head in heads[image_id]}),
                 })
             if len(rows) < 2:
                 raise ValueError(f"{split}: expected at least two gallery images")
-            queries = build_queries([samples[i] for i in sample_ids], rows, split)
+            split_samples = [samples[i] for i in sample_ids]
+            queries = build_queries(split_samples, rows, split)
             staged = staged_root / "data" / split
             staged.mkdir(parents=True)
             write_jsonl(staged / "gallery.jsonl", rows)
@@ -213,6 +214,13 @@ def import_final(final_dir, root):
                 "num_queries": len(queries),
                 "case_counts": {case: counts[case] for case in CASE_TYPES},
                 "fingerprint": manifest_fingerprint(staged_root, split),
+                # Same unmodified source fields and split projection as RCR split_fingerprint.
+                "rcr_split_sha256": canonical_hash({
+                    "samples": [{**sample, "positive_image_ids": query["full_positive_ids"]}
+                                for sample, query in zip(split_samples, queries, strict=True)],
+                    "images": [images[row["image_id"]] for row in rows],
+                    "heads": [heads[row["image_id"]] for row in rows],
+                }),
             }
 
         # Publish the manifest last. Readers reject mixed-generation split files.

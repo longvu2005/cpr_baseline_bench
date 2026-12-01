@@ -17,13 +17,12 @@ import clip
 import numpy as np
 import torch
 import yaml
-from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[3]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from evaluate import full_map
+from evaluate import score_validation
 from cpr_baselines.provenance import execution_identity
 from cpr_person.validation import verify_tuning_manifests
 from benchmark_progress import PhaseTracker, progress_bar  # noqa: E402
@@ -31,7 +30,7 @@ from benchmark_progress import PhaseTracker, progress_bar  # noqa: E402
 from cpr_person.adapter import load_person_context, matching_metadata, manifest_identity
 from cpr_person.cache import feature_config_hash
 from cpr_person.matching import score_feature_sets
-from cpr_person.detection import read_rgb
+from cpr_person.detection import crop_person, read_rgb
 DEFAULT_CONFIG = Path(__file__).resolve().parent / "config.yaml"
 METHOD_ID = "per_person_clip_compose_setmatch"
 ADAPTER_VERSION = "2026-10-12-shared-person-v1"
@@ -225,18 +224,11 @@ def compute_person_features(*, gallery: Sequence[dict[str, Any]], offsets: np.nd
             if end <= start:
                 continue
             path = image_path(row, gi)
-            with Image.open(path) as im:
-                image = im.convert("RGB")
-                for box in boxes[start:end]:
-                    left = max(0, int(math.floor(float(box[0]))))
-                    top = max(0, int(math.floor(float(box[1]))))
-                    right = min(image.width, int(math.ceil(float(box[2]))))
-                    bottom = min(image.height, int(math.ceil(float(box[3]))))
-                    if right <= left or bottom <= top:
-                        raise RuntimeError(f"Invalid cached crop for gallery row {gi}: {box.tolist()}")
-                    pending.append(preprocess(image.crop((left, top, right, bottom))))
-                    if len(pending) >= batch_size:
-                        flush_batch()
+            image = read_rgb(path)
+            for box in boxes[start:end]:
+                pending.append(preprocess(crop_person(image, box)))
+                if len(pending) >= batch_size:
+                    flush_batch()
         flush_batch()
         if write_cursor != total_persons:
             raise RuntimeError(f"Encoded {write_cursor} persons, expected {total_persons}")
@@ -352,8 +344,8 @@ def select_alpha(*, cfg: dict[str, Any], config_path: Path, val_gallery_manifest
     grid = sorted({float(x) for x in selection["grid"]})
     if not grid or any(not 0.0 <= value <= 1.0 for value in grid):
         raise ValueError("alpha_selection.grid must be nonempty and in [0, 1]")
-    if selection["metric"] != "Full-mAP" or selection["tie_break"] != "smallest_alpha":
-        raise ValueError("Expected Full-mAP selection with smallest-alpha tie breaking")
+    if selection["metric"] != "checkpoint_score" or selection["tie_break"] != "smallest_alpha":
+        raise ValueError("Expected checkpoint_score selection with smallest-alpha tie breaking")
     expected = {
         "execution": execution_identity(__file__),
         "schema": ALPHA_SCHEMA,
@@ -379,16 +371,12 @@ def select_alpha(*, cfg: dict[str, Any], config_path: Path, val_gallery_manifest
     unmatched_score = float(cfg["setmatch"]["unmatched_score"])
     chunk = int(cfg["runtime"]["score_feature_chunk_size"])
     rows: list[dict[str, Any]] = []
-    best_alpha = None
-    best_map = None
     for alpha in grid:
         scores = compute_scores_for_alpha(prepared_queries=prepared_val_queries, all_features=val_person_features, offsets=val_offsets, unmatched_score=unmatched_score, feature_chunk_size=chunk, alpha=float(alpha))
-        score = full_map(scores, val_gallery, val_queries)
-        rows.append({"alpha": float(alpha), "Full-mAP": float(score)})
-        if best_map is None or score > best_map + 1e-12 or (abs(score - best_map) <= 1e-12 and float(alpha) < float(best_alpha)):
-            best_map = float(score)
-            best_alpha = float(alpha)
-    payload = {**expected, "best_alpha": float(best_alpha), "best_full_map": float(best_map), "trials": rows}
+        rows.append({"alpha": alpha, **score_validation(scores, val_gallery, val_queries)})
+    best = max(rows, key=lambda row: (row["checkpoint_score"], -row["alpha"]))
+    best_alpha = best["alpha"]
+    payload = {**expected, "best_alpha": float(best_alpha), "selected_full_map": best["Full-mAP"], "checkpoint_score": best["checkpoint_score"], "trials": rows}
     write_json(result_path, payload)
     return float(best_alpha), payload
 
@@ -498,7 +486,7 @@ def main() -> None:
     with tracker.phase("Resolve composition alpha"):
         if alpha_mode == "validation":
             alpha, alpha_payload = select_alpha(cfg=cfg, config_path=config_path, val_gallery_manifest=val_gallery_manifest, val_query_manifest=val_query_manifest, val_gallery=val_gallery, val_queries=val_queries, prepared_val_queries=val_prepared_queries, val_person_features=val_person_features, val_offsets=val_offsets, val_localization_sha256=val_person.metadata()["localization_components_sha256"])
-            tracker.log(f"selected_alpha={alpha:.2f} best_full_map={alpha_payload.get('best_full_map'):.6f}")
+            tracker.log(f"selected_alpha={alpha:.2f} selected_full_map={alpha_payload.get('selected_full_map'):.6f}")
         else:
             alpha_payload = {"selection_mode": "fixed", "selected_alpha": float(alpha), "selected_full_map": None}
             tracker.log(f"alpha={alpha:.2f} fixed; no CPR labels used for alpha selection")

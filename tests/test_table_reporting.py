@@ -59,7 +59,7 @@ def write_result(root, method="lincir", provenance=None):
                "overall": {**{
                    f"{kind}-{metric}": 0.125 for kind in ("ID", "Full")
                    for metric in ("mAP", "R@1", "R@5", "R@10")
-               }, "Full-mAP": 0.25, "Macro-Full-mAP": 0.25},
+               }, "Full-R@1": 0.5, "Full-mAP": 0.25, "Macro-Full-mAP": 0.25},
                "cases": {case: {"num_queries": 1, "ID-mAP": 0.125, "ID-R@1": 0.125,
                                 "Full-mAP": 0.25, "Full-R@1": 0.5}
                          for case in build_tables.CASE_TYPES}}
@@ -117,6 +117,18 @@ def test_check_needs_neither_manifests_nor_evaluated_results(reporting_repo):
     assert completed.returncode == 0, completed.stderr
     assert "imports OK" in completed.stdout
     assert not (reporting_repo / "tables").exists()
+
+
+def test_tables_use_latest_local_attempt_and_accept_portable_outputs(reporting_repo):
+    evaluated = write_result(reporting_repo) / "run.json"
+    assert len(build_tables.collect_results()) == 1
+    native = reporting_repo / "runs/lincir/run.json"
+    native.parent.mkdir(parents=True)
+    assert build_tables.collect_results() == []
+    native.write_text(json.dumps({**json.loads(evaluated.read_text()), "scores_sha256": "e" * 64}))
+    assert build_tables.collect_results() == []
+    shutil.copyfile(evaluated, native)
+    assert len(build_tables.collect_results()) == 1
 
 
 def test_tables_only_reuses_metrics_without_method_discovery_or_inference(reporting_repo):

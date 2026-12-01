@@ -102,7 +102,7 @@ def test_clip_fusion_selection_uses_eligible_scores():
     np.testing.assert_allclose(late_zscore(scores, [0], 1e-6), [[0.0, -1.0, 1.0]])
 
     gallery = [{"image_id": i} for i in ("ref", "bad", "positive")]
-    queries = [{"query_id": "val", "image_id": "ref", "full_positive_ids": ["positive"]}]
+    queries = [{"query_id": "val", "case": "INDIVIDUAL", "image_id": "ref", "full_positive_ids": ["positive"]}]
     alpha, best, _ = select_image_weight(
         scores, np.array([[10.0, 2.0, 0.0]]), gallery, queries, [0.0, 0.5, 1.0]
     )
@@ -135,3 +135,20 @@ def test_s11_reorders_only_the_eligible_top_k(tmp_path, monkeypatch):
             [1], 2, 0.0, tmp_path / "scores.npy",
         )
     assert rank_scores(np.load(tmp_path / "scores.npy")[0], 1).tolist() == [2, 0, 3]
+
+
+def test_validation_fusion_uses_the_same_case_balanced_objective_as_proposed():
+    from evaluate import score_validation
+
+    gallery = [{"image_id": str(i)} for i in range(11)]
+    queries = [{"query_id": str(i), "image_id": "0", "full_positive_ids": ["1"],
+                "case": "INDIVIDUAL" if i < 8 else "RELATIONAL"} for i in range(9)]
+    image = np.zeros((9, 11), dtype=np.float32)
+    text = np.zeros_like(image)
+    image[:8, 1] = 1
+    image[8, 1] = -1
+    text[:4, 2] = 1
+    winner, _, trials = select_image_weight(image, text, gallery, queries, [0., 1.])
+    assert trials[1]["Full-mAP"] > trials[0]["Full-mAP"]
+    assert winner == 0 and trials[0]["checkpoint_score"] > trials[1]["checkpoint_score"]
+    assert score_validation(image, gallery, queries)["Macro-Full-mAP"] == pytest.approx(.55)

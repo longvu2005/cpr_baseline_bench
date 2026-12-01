@@ -687,7 +687,7 @@ class BasicScorer:
 
     @torch.no_grad()
     def score(
-        self, image_features: torch.Tensor, text_features: torch.Tensor
+        self, image_features: torch.Tensor, text_features: torch.Tensor, *, reference_ranges=()
     ) -> torch.Tensor:
         args = self.args
         image_features = image_features.float().to(self.device)
@@ -705,13 +705,12 @@ class BasicScorer:
         projected_image = centered_image @ self.projection
 
         if bool(args.do_query_expansion):
-            if self.centered_database.shape[0] < 25:
-                raise RuntimeError(
-                    "Official BASIC hardcodes top-25 query expansion, but the database "
-                    f"contains only {self.centered_database.shape[0]} person features."
-                )
             init_sim = projected_image @ self.centered_database.T
-            top_values, top_indices = torch.topk(init_sim, 25)
+            for rows, start, stop in reference_ranges:
+                init_sim[rows, start:stop] = -torch.inf
+            k = min(25, init_sim.shape[1])
+            top_indices = init_sim.argsort(dim=1, descending=True, stable=True)[:, :k]
+            top_values = init_sim.gather(1, top_indices)
             # Mirror upstream CPU weighting exactly.
             top_features = self.centered_database.cpu()[top_indices.cpu()]
             top_features = torch.cat(
@@ -1174,7 +1173,11 @@ def main() -> None:
 
         image_batch = torch.from_numpy(np.stack(flat_images).astype(np.float32)).to(device)
         text_batch = torch.from_numpy(np.stack(flat_texts).astype(np.float32)).to(device)
-        person_scores = scorer.score(image_batch, text_batch).numpy()
+        reference_ranges = []
+        for qi, start, end in slices:
+            gi = query_gallery_idx[qi]
+            reference_ranges.append((slice(start, end), int(offsets[gi]), int(offsets[gi + 1])))
+        person_scores = scorer.score(image_batch, text_batch, reference_ranges=reference_ranges).numpy()
         if not np.isfinite(person_scores).all():
             raise RuntimeError(
                 f"Non-finite BASIC person scores in query batch {batch_start}:{batch_end}"

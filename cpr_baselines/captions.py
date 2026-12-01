@@ -175,7 +175,7 @@ def scene_captions(cfg, gallery, queries, gallery_index, store):
             targets.append(store.request(prompt))
         except Exception as error:
             raise RuntimeError(
-                f"Target caption failed at index={qi}, query_id={query['query_id']}"
+                f"Target caption failed at query index {qi}"
             ) from error
     return descriptions, targets
 

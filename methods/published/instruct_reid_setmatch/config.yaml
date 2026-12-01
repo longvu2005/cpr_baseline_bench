@@ -91,7 +91,7 @@ setmatch:
   aggregation: mean
   unmatched_score: null
   unmatched_calibration: null
-  unmatched_score_source: validation_Full_mAP_native_distance_quantiles
+  unmatched_score_source: validation_checkpoint_score_native_distance_quantiles
 runtime:
   device: cuda
   detector_device: cuda

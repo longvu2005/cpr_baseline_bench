@@ -33,9 +33,7 @@ same contract as RCR FAFA and Proposed:
 
 If an index includes `image_content_sha256`, those digests are also verified.
 `scripts/verify_rcr_cache_provenance.py` is an optional full audit that reruns
-Grounding DINO/CLIP on every image; enable it with `CPR_VERIFY_RCR_CACHES=1`. RCR
-loads Grounding DINO without a pinned revision, whereas the audit uses this repo's
-pinned revision, so a box mismatch there can reflect a different snapshot.
+Grounding DINO/CLIP on every image; enable it with `CPR_VERIFY_RCR_CACHES=1`. Current RCR and the audit pin the same Grounding DINO revision. Older indexes may omit it.
 
 ## Required external assets
 
@@ -129,11 +127,17 @@ python scripts/check_publication.py
 
 ## Direct parity tests
 
-The offline unit suite needs `requirements-dev.txt`. With only `CPR_TEST_RCR_REPO`
-set, `tests/test_rcr_protocol_parity.py` also compares, without torch, the
-complete val/test import, Subject text routing, metrics, Subject membership
-(GROUP, DUAL, shortages, the 5-member cap) and Partial SetMatch with the RCR
-checkout's own functions. Real component checks also
+The offline suite needs `requirements-dev.txt`. Set `CPR_TEST_RCR_REPO` to compare
+the current val/test inputs, split hashes and metrics. For historical shared
+selector and Partial SetMatch parity, use a second checkout containing the
+original FAFA adapter.
+
+```bash
+git -C /kaggle/working/rcr worktree add --detach /kaggle/working/rcr-legacy 2fe92766d5158f8dd87297d3bc4cb6280b8ed63b
+export CPR_TEST_RCR_LEGACY_REPO=/kaggle/working/rcr-legacy
+```
+
+Real component checks also
 need Torch/Transformers/OpenAI CLIP, both pinned CLIP assets, a prepared selector
 tokenizer and an RCR checkout. Opt-in missing assets fail rather than becoming a pass:
 

@@ -12,7 +12,7 @@ Validation branch construction:
 - reuses S5 adapter logic to build validation ReID-Set scores
 - reuses S8 adapter logic to build validation generated-proxy scores
 
-Alpha is selected strictly on a separate validation split by Full-mAP only.
+Alpha is selected strictly on a separate validation split by the RCR checkpoint score.
 """
 
 from __future__ import annotations
@@ -35,7 +35,7 @@ ROOT = Path(__file__).resolve().parents[3]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from evaluate import full_map
+from evaluate import score_validation
 from cpr_baselines.provenance import execution_identity
 from cpr_person.validation import verify_tuning_manifests
 from benchmark_data import manifest_image_digest
@@ -224,6 +224,8 @@ def build_gallery_index(gallery: Sequence[dict[str, Any]]) -> dict[Any, int]:
 
 def select_alpha(*, cfg: dict[str, Any], config_path: Path, val_gallery_manifest: Path, val_query_manifest: Path, val_reid_scores: np.ndarray, val_proxy_scores: np.ndarray, gallery: Sequence[dict[str, Any]], queries: Sequence[dict[str, Any]]) -> tuple[float, dict[str, Any]]:
     selection = cfg["fusion"]["alpha_selection"]
+    if selection["metric"] != "checkpoint_score":
+        raise ValueError("Expected RCR checkpoint_score selection")
     result_path = resolve_path(str(selection["result"]))
     grid = sorted({float(x) for x in selection["grid"]})
     if not grid or any(not 0.0 <= value <= 1.0 for value in grid):
@@ -252,19 +254,15 @@ def select_alpha(*, cfg: dict[str, Any], config_path: Path, val_gallery_manifest
             return float(current["best_alpha"]), current
 
     rows: list[dict[str, Any]] = []
-    best_alpha = None
-    best_map = None
     for alpha in progress_bar(grid, desc="Select alpha", total=len(grid), unit="alpha"):
         fused = alpha * np.asarray(val_reid_scores, dtype=np.float32) + (1.0 - alpha) * np.asarray(val_proxy_scores, dtype=np.float32)
-        score = full_map(fused, gallery, queries)
-        rows.append({"alpha": float(alpha), "Full-mAP": float(score)})
-        if best_map is None or score > best_map + 1e-12 or (abs(score - best_map) <= 1e-12 and float(alpha) < float(best_alpha)):
-            best_map = float(score)
-            best_alpha = float(alpha)
+        rows.append({"alpha": alpha, **score_validation(fused, gallery, queries)})
+    best = max(rows, key=lambda row: (row["checkpoint_score"], -row["alpha"]))
+    best_alpha = best["alpha"]
     payload = {
         **expected,
         "best_alpha": float(best_alpha),
-        "best_full_map": float(best_map),
+        "selected_full_map": best["Full-mAP"], "checkpoint_score": best["checkpoint_score"],
         "trials": rows,
     }
     write_json(result_path, payload)
@@ -405,9 +403,9 @@ def main() -> None:
     val_reid_scores = build_validation_reid_scores(cfg=cfg, config_path=config_path, val_gallery_manifest=val_gallery_manifest, val_query_manifest=val_query_manifest, val_gallery=val_gallery, val_queries=val_queries, s5=s5, tracker=tracker)
     val_proxy_scores = build_validation_proxy_scores(cfg=cfg, config_path=config_path, val_gallery_manifest=val_gallery_manifest, val_query_manifest=val_query_manifest, val_gallery=val_gallery, val_queries=val_queries, s8=s8, tracker=tracker)
 
-    with tracker.phase("Select alpha on validation Full-mAP"):
+    with tracker.phase("Select alpha on validation checkpoint score"):
         alpha, alpha_payload = select_alpha(cfg=cfg, config_path=config_path, val_gallery_manifest=val_gallery_manifest, val_query_manifest=val_query_manifest, val_reid_scores=val_reid_scores, val_proxy_scores=val_proxy_scores, gallery=val_gallery, queries=val_queries)
-        tracker.log(f"selected_alpha={alpha:.2f} best_full_map={alpha_payload.get('best_full_map'):.6f}")
+        tracker.log(f"selected_alpha={alpha:.2f} selected_full_map={alpha_payload.get('selected_full_map'):.6f}")
 
     with tracker.phase("Fuse main branch scores"):
         output_dir = resolve_path(str(cfg["output"]["dir"]))

@@ -102,8 +102,8 @@ python -m pyflakes .
 
 CPU tests validate contracts, matching, leakage boundaries, cache invalidation,
 artifact consistency and reporting. With `CPR_TEST_RCR_REPO=/path/to/rcr`, they
-also compare the val/test import, text routing, Subject membership, Partial
-SetMatch and metrics with that RCR checkout's own functions, without torch.
+also compare the val/test import, split hashes and metrics with RCR. Historical
+FAFA selector and Partial SetMatch parity use `CPR_TEST_RCR_LEGACY_REPO`.
 Native pretrained GPU inference requires real model assets and gallery images;
 passing CPU tests does not certify accuracy.
 See [Kaggle parity checks](docs/kaggle.md#direct-parity-tests) and

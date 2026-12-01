@@ -43,7 +43,7 @@ def test_seven_integrations_and_assets_are_pinned():
         assert cfg["data"] == {"gallery_manifest": "data/test/gallery.jsonl", "query_manifest": "data/test/queries.jsonl"}
         assert cfg["cpr_supervision"] == ("Val only" if method == "siglip2_compose" else "No")
     assert config("structured_caption_retrieval")["person_protocol"] == "cpr_person/protocol.yaml"
-    assert config("siglip2_compose")["composition"]["alpha_selection"] == "validation_full_map"
+    assert config("siglip2_compose")["composition"]["alpha_selection"] == "validation_checkpoint_score"
     assert config("siglip2_compose")["tuning"]["image_weights"] == [i / 20 for i in range(21)]
 def test_model_inputs_cannot_observe_labels(toy_protocol):
     _, gallery, queries, *_ = toy_protocol
@@ -60,7 +60,10 @@ def test_model_inputs_cannot_observe_labels(toy_protocol):
         for subject in row["subjects"]:
             subject["identity_ids"] = ["poison"]
             subject["identity_id"] = "poison"
+    for i, row in enumerate(other_queries):
+        row["query_id"] = f"ref__annotated-seed-target-{i}"
     assert common.public_inputs(other_gallery, other_queries) == first
+    assert all("query_id" not in row for row in first[1])
     assert all(set(row) <= {"image_id", "path"} for row in first[0])
 
 
@@ -246,6 +249,7 @@ def test_fusion_scene_adapter_evaluates_multiple_positives(toy_protocol, tmp_pat
     assert score.shape == (1,3) and np.isfinite(score).all()
     assert score[0,0] == 0  # Raw reference entry is finite and preserved.
     atomic_json(out/'run.json',{'result_protocol':evaluate.RESULT_PROTOCOL, 'implementation':{'evaluate.py':sha256_file(ROOT/'evaluate.py')},'method':'siglip2_compose','higher_is_better':True,
+                              'scores_sha256': sha256_file(out/'scores.npy'),
                               'image_provenance': {'gallery_image_content_sha256': common.image_digest(g)},
                               'data_fingerprint':manifest_fingerprint(tmp_path)})
     for key,value in {'ROOT':tmp_path,'RUNS_DIR':tmp_path/'runs','OUTPUTS_DIR':tmp_path/'outputs'}.items():

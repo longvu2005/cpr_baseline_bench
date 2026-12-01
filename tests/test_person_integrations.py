@@ -174,6 +174,7 @@ def test_official_evaluator_and_table_builder_accept_adapter_scores(
     # Use the official evaluator exactly as written; only its filesystem roots
     # point at the tiny test fixture. Positive sets and formulas are untouched.
     (run_dir/"run.json").write_text(json.dumps({"result_protocol":evaluate.RESULT_PROTOCOL,"implementation":{"evaluate.py":sha256_file(ROOT/"evaluate.py")},"method":"fafa_setmatch","higher_is_better":True,
+        "scores_sha256":sha256_file(run_dir/"scores.npy"),
         "shared_person_protocol":person.metadata(),"data_fingerprint":manifest_fingerprint(tmp_path)}))
     for key,val in {"ROOT":tmp_path,"RUNS_DIR":runs,"OUTPUTS_DIR":outputs}.items():
         monkeypatch.setattr(evaluate,key,val)

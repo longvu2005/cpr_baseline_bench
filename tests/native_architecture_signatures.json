@@ -11,7 +11,7 @@
     "validate_scores": "b1165d00da55b99daa40d8624def11d46e666ac229e0a0c4599b9d4be4c5a2ea"
   },
   "methods/published/fafa_setmatch/run.py": {
-    "load_fafa": "845c3af460b6e0e7895c565aa55e0418c70b6da4f606a46734359095e02d4e1b",
+    "load_fafa": "f4d28bba878a4ee0402520977ebb834a927cea05c1ab1b56ee8bf2cba5b5cfa9",
     "compute_component_person_scores": "a28b9fcfb50901007efb73bd9b4d3dce209ecf3f70b4aa29d3383f9e09192eb2",
     "encode_query_targets": "2d6494f4abcdfd3e68c4448bc4da32efc4f5cc219e378e429833386a4668ad78",
     "QueryTarget": "3d075a6482638806935a9babfcbf4911be4a69d4842da53d9b7d9e1f95e67a5e",
@@ -34,7 +34,7 @@
     "validate_scores": "881e29cc7c478ea0ee40fe0e6b22970c8ba56cc4c9f1cf0397679789f0fa0fde"
   },
   "methods/published/basic_setmatch/run.py": {
-    "BasicScorer": "fc0db5aec090e258bb20db14483629a9d7821d25ea870d5f356fe75540624079",
+    "BasicScorer": "b09da2c63e71a89862d29cb937225511a9a6d70ed27a6a40049e248e57c5d910",
     "official_parity_check": "c52635727aef46b98fe11d4f4a7cb7a3820c801094cebd138cf88aa522ea4988",
     "verify_and_get_official_preset": "c27fa1dd21bd163da8f3658bee5d26708523477f26d1d10dc44c9139c6bbc474",
     "QueryTarget": "3d075a6482638806935a9babfcbf4911be4a69d4842da53d9b7d9e1f95e67a5e",
@@ -148,7 +148,7 @@
   "methods/simple/gme_qwen2_vl_2b/run.py": {},
   "cpr_baselines/backends.py": {
     "dtype_for": "df950949a98a7b3431c3d37d0a47791f82db8898b3a805986a4058b568116b07",
-    "SigLIPCompose": "629eaf7536ef6eb64f92f03804e736ea051d3d9f32da68a50df0f98fb568a2b1",
+    "SigLIPCompose": "a76ea1371365ac4e3ab39fd1f535cf19341beb709593eddb35b48eb6463b9c71",
     "GMECompose": "fce63c56bb1b91b1838644af0e485d5995f43d55e5cbf4fb297cc2ac9344f337",
     "SentenceEncoder": "3efe418eb83fb1b4e6e49630d21dad27fec94d27f2b1248d71e847ea8dd9da01",
     "CaptionLengthExceeded": "99d5dfb65d9b9a09b34205c42c09a7bfac5f30ae9a79ce7dfaf196b9a7059c8f",

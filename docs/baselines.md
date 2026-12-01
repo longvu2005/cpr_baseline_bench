@@ -32,7 +32,7 @@ these detection, localization or image aggregation procedures.
 | bge_vl_mllm_s1 `bge_vl_mllm_s1` | Native scene/image retrieval | No | No | No |
 | basic_setmatch `basic_setmatch` | Official BASIC scorer and parity check | Yes | Yes | Yes |
 | adafocal_setmatch `adafocal_setmatch` | Full-reference context + predicted anchor; native max-token similarity | Yes | Yes | Yes |
-| imagine_and_seek `imagine_seek` | Native full-scene generation/retrieval | No | No | No |
+| imagine_and_seek `imagine_seek` | Full-scene generation, per-query IP-CIR | No | No | No |
 | wiser `wiser` | Native scene retrieval | No | No | No |
 
 ## Scene CLIP
@@ -53,7 +53,7 @@ directly from RCR's `cache/scene/index.pt` in split-gallery order; sixteen
 label-free images are re-encoded to confirm the pipeline (cosine >= 0.999).
 Query texts, rewrites and generated images are always encoded by the same worker.
 
-clip_early_fusion and clip_late_fusion select the RCR fusion weight grid on val by Full-mAP. clip_late_fusion standardizes
+clip_early_fusion and clip_late_fusion select the RCR fusion weight grid on val by the RCR checkpoint score. clip_late_fusion standardizes
 each score branch over the split gallery with the reference image excluded.
 
 ## Detection and crop convention
@@ -153,7 +153,7 @@ use rectangular Hungarian. Native pair scores are never replaced by FAFA's.
 | Word4Per, FAFA, CLIP-ReID, per_person_clip_compose_setmatch, AdaFocal | `-1.0` | Lower bound of normalized cosine, top-k mean cosine or max-token cosine |
 | groundingdino_clipreid_set_text, reid_set_qwen_edit_proxy | groundingdino_clipreid_set's `-1.0` before fusion | Same ReID branch; global/proxy fusion remains native |
 | BASIC | Computed once from official external resources | Analytic lower bound of its unchanged polynomial score |
-| Instruct-ReID | Selected on full val | 21 native-distance quantiles; val Full-mAP; smallest-score tie break |
+| Instruct-ReID | Selected on full val | 21 native-distance quantiles; val checkpoint score; smallest-score tie break |
 
 BASIC bounds centered unit-vector norms using its official means, then bounds
 the normalized nonnegative image/text scores. The score polynomial is separately
@@ -164,7 +164,7 @@ and source are recorded in `run.json`.
 Instruct-ReID's native fusion vectors are **not L2-normalized**, so there is no
 universal cosine bound. Its default now computes a deterministic grid of 21
 quantiles from at most 200,000 evenly spaced val query/gallery component pairs,
-without normalization. It selects by complete-val Full-mAP, records every trial,
+without normalization. It selects by complete-val checkpoint score, records every trial,
 and freezes the result before scoring test. Native real-pair scores and mandatory
 rectangular matching are unchanged. The expensive native distances/matching are
 reused across penalty candidates. This run is labeled `Val only`.

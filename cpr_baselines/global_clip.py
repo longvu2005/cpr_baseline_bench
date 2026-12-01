@@ -49,15 +49,15 @@ def run(cfg):
     (output / "run.json").unlink(missing_ok=True)
     fingerprint = verify_manifest(ROOT, "test")["fingerprint"]
     gm, qm = split_paths(ROOT)
-    gallery, queries, index = public_inputs(load_jsonl(gm), load_jsonl(qm))
+    raw_queries = load_jsonl(qm)
+    gallery, queries, index = public_inputs(load_jsonl(gm), raw_queries)
     selection = None
     if method in {"clip_early_fusion", "clip_late_fusion"}:
         epsilon = (
             float(cfg["fusion"]["epsilon"]) if method == "clip_late_fusion" else None
         )
 
-        def validation(manifest, rows, qs, image_signature):
-            fp = gallery_fingerprint(checkpoint, manifest, cfg["model"]["name"])
+        def validation(rows, qs, fp):
             features, _, _ = gallery_features(
                 model, preprocess, rows, None, cfg["runtime"], device, fp
             )
@@ -126,7 +126,7 @@ def run(cfg):
         "scene_sources": model.sources,
         "num_queries": len(queries),
         "num_gallery": len(gallery),
-        "query_ids": [q["query_id"] for q in queries],
+        "query_ids": [q["query_id"] for q in raw_queries],
         "gallery_image_ids": [g["image_id"] for g in gallery],
         "data_fingerprint": fingerprint,
         "image_provenance": {

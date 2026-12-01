@@ -47,10 +47,11 @@ def runtime_identity():
 
 
 @lru_cache(maxsize=8)
-def probe_runtime(python):
+def probe_runtime(python, *, isolated=False):
     command = "import json;from cpr_baselines.provenance import runtime_identity;print(json.dumps(runtime_identity()))"
+    flags = ["-E", "-s"] if isolated else []
     return json.loads(
-        subprocess.check_output([str(python), "-c", command], cwd=ROOT, text=True)
+        subprocess.check_output([str(python), *flags, "-c", command], cwd=ROOT, text=True)
     )
 
 

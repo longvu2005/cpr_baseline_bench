@@ -23,6 +23,8 @@ also rejects a positional method. `--skip-install` is unnecessary for tables-onl
 ## Inputs and comparability
 
 Each accepted result is a pair of `outputs/<method>/metrics.json` and `run.json`.
+If a local `runs/<method>/` directory exists, its current run receipt must match
+the evaluated copy. A failed retry or pending reevaluation excludes the old row.
 The overall CSV includes Macro-Full-mAP, the arithmetic mean of the
 per-case Full-mAP values over the cases present on test. Full-mAP remains
 query-weighted. The case CSV reports ID and Full mAP and R@1 in RCR order.
@@ -33,6 +35,8 @@ Empty cases have blank cells. Values in the CSVs are percentages.
 - Evaluation records the score-file SHA256 and a canonical digest of the evaluated
   run metadata in metrics.json. Tables reject mismatched pairs, invalid metric
   values, inconsistent case counts and incorrect macro/query-weighted aggregates.
+  Tuned runs must agree on validation image bytes. Shared scene CLIP runs must
+  agree on the source of their gallery features (fresh encoding or the same index).
   Unbound historical metrics are skipped; run the current inference/evaluation
   pipeline to regenerate trustworthy artifacts.
 - Method IDs must agree between the directory, metrics and adjacent run metadata.
@@ -68,3 +72,6 @@ python -m pytest -q
 Regression tests exercise standalone `python -S` entry points without adapters,
 models or a method environment, provenance mismatches, current scene/person
 comparisons, early preflight, and preservation of existing tables after failures.
+
+Publication checks recompute the reported metrics from the saved scores, verify
+the current validation image bytes for tuned methods, and check the runs together.

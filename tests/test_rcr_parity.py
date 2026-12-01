@@ -21,10 +21,10 @@ def rcr_import(monkeypatch):
     monkeypatch.syspath_prepend(str(RCR / "src"))
 
 
-def test_subject_memberships_and_partial_matching_match_rcr():
-    pytest.importorskip("torch")  # RCR's FAFA adapter imports it.
-    from rcr.baselines.fafa_adapter import select_subject_members as expected_members
-    from rcr.baselines.fafa_matching import partial_setmatch as expected_score
+def test_subject_memberships_and_partial_matching_match_rcr(legacy_rcr):
+    from test_rcr_protocol_parity import rcr_functions
+    (expected_members,) = rcr_functions(legacy_rcr, "baselines/fafa_adapter.py", "select_subject_members")
+    (expected_score,) = rcr_functions(legacy_rcr, "baselines/fafa_matching.py", "partial_setmatch")
     from cpr_person.localization import select_subject_members
     from cpr_person.matching import partial_setmatch
     from cpr_person.detection import BoxCandidate
@@ -161,8 +161,8 @@ def test_complete_final_splits_and_evaluator_match_rcr(tmp_path):
                 assert values[key] == pytest.approx(
                     native["by_case"][case][mapping[key]], abs=1e-14
                 )
-        assert actual["overall"]["Macro-Full-mAP"] == fmean(
-            v["full_map"] for v in native["by_case"].values()
+        assert actual["overall"]["Macro-Full-mAP"] == pytest.approx(
+            fmean(v["full_map"] for v in native["by_case"].values()), abs=1e-14
         )
 
 
@@ -172,7 +172,6 @@ def test_packed_detection_cache_projects_identical_rcr_fafa_geometry(
     import json
     torch = pytest.importorskip("torch")
     from rcr.common import detection
-    from rcr.baselines.fafa_detector import candidates_from_cache
     from cpr_person.detection import get_detections
     from cpr_person.rcr_cache import RCR_DETECTOR, read_rcr_index
 
@@ -195,7 +194,12 @@ def test_packed_detection_cache_projects_identical_rcr_fafa_geometry(
     native = detection.DetectionCache(source)
     index, _ = read_rcr_index(source / "index.pt")
     assert index["cache_id"] == native.cache_id
-    expected = candidates_from_cache(None, ["b", "a"], native, {})
+    # Native geometry has no synthetic crop. The frozen baseline adds one
+    # full-scene fallback only for the image whose native row is empty.
+    assert native.load_geometry(1)["boxes_pixel"].shape == (0, 4)
+    expected = [[{"box": [0, 0, 27, 19], "score": -1., "fallback": True}],
+                [{"box": box, "score": 1., "fallback": False}
+                 for box in native.load_geometry(0)["boxes_pixel"].tolist()]]
     gallery = [
         {"image_id": key, "path": str(images[i])} for key, i in [("b", 1), ("a", 0)]
     ]

@@ -40,7 +40,7 @@ rerank:
   first_stage_weight_grid: [1.0, 0.9, 0.8, 0.7, 0.6, 0.5, 0.4, 0.3, 0.2, 0.1, 0.0]
   first_stage_prior: linear_rank_within_topk
   verifier_normalization: divide_by_100
-  metric: Full-mAP
+  metric: checkpoint_score
   tie_break: smallest_top_k_then_largest_first_stage_weight
   result: runs/retrieve_qwen25vl_rerank/rerank_selection.json
   validation:

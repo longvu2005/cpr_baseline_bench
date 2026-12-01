@@ -43,7 +43,7 @@ from .scene_cache import (
 def scene_identity(checkpoint=None):
     return {
         **assets(checkpoint_path(checkpoint)),
-        "runtime": probe_runtime(scene_python()),
+        "runtime": probe_runtime(scene_python(), isolated=True),
         "implementation_sha256": canonical_hash(
             execution_identity(__file__)["implementation"]
         ),
@@ -95,11 +95,12 @@ class SceneEncoder:
                 )
             )
             env = os.environ.copy()
-            env.pop("PYTHONPATH", None)
             env.update(HF_HUB_OFFLINE="1", TRANSFORMERS_OFFLINE="1")
             subprocess.run(
                 [
                     scene_python(),
+                    "-E",
+                    "-s",
                     "-u",
                     "-m",
                     "cpr_baselines.scene_worker",
@@ -244,6 +245,8 @@ def prepare_scene_clip(cfg, force=False):
     directory = check_config(cfg)
     command = [
         scene_python(),
+        "-E",
+        "-s",
         "-u",
         "-m",
         "cpr_baselines.scene_worker",

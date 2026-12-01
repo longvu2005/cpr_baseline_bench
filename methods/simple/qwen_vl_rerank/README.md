@@ -69,7 +69,7 @@ Top-K candidates are reranked by:
 rerank_score = w * r_j + (1 - w) * v_j
 ```
 
-where `w` is selected only on validation Full-mAP.
+where `w` is selected only on validation checkpoint score.
 
 The raw scales of groundingdino_clipreid_set_text and Qwen are therefore never mixed directly.
 
@@ -96,7 +96,7 @@ The final permutation is converted to strictly descending rank-derived numerical
 CPR Supervision: Val only
 ```
 
-Both of these are chosen by **validation Full-mAP**:
+Both of these are chosen by **validation checkpoint score**:
 
 - `top-K`;
 - first-stage fusion weight `w`.

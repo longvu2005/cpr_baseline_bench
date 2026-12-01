@@ -3,7 +3,6 @@
 from __future__ import annotations
 import argparse, gc, hashlib, json, os, re, sys
 from pathlib import Path
-from statistics import fmean
 from tempfile import TemporaryDirectory
 import numpy as np
 import torch
@@ -15,7 +14,7 @@ from benchmark_data import manifest_fingerprint, manifest_image_digest
 from cpr_person.cache import atomic_json
 from cpr_person.protocol import require_aligned_run, require_score_artifact
 from cpr_person.validation import verify_tuning_manifests
-from evaluate import average_precision, full_relevance, rank_scores
+from evaluate import average_precision, full_relevance, rank_scores, selection_metrics
 from benchmark_progress import PhaseTracker, progress_bar  # noqa: E402
 DEFAULT_CONFIG=Path(__file__).resolve().parent/'config.yaml'
 METHOD_ID = "retrieve_qwen25vl_rerank"
@@ -188,10 +187,13 @@ def reranked_order(base, top_indices, verifier, k, weight):
 
 def select_params(cfg, val_scores, indices, verifier, gallery, queries, validation_fingerprint):
     rerank = cfg["rerank"]
+    if rerank["metric"] != "checkpoint_score":
+        raise ValueError("Expected RCR checkpoint_score selection")
     path = resolve(rerank["result"])
     expected = {
         "execution": execution_identity(__file__),
         "schema": SELECT_SCHEMA,
+        "metric": rerank["metric"],
         "adapter": ADAPTER_VERSION,
         "selection_split": "val",
         "validation_fingerprint": validation_fingerprint,
@@ -214,12 +216,12 @@ def select_params(cfg, val_scores, indices, verifier, gallery, queries, validati
     trials = []
     for k in expected["top_k_grid"]:
         for weight in expected["weight_grid"]:
-            score = fmean(
+            aps = (
                 average_precision(reranked_order(base, top, values, k, weight), positives)
                 for base, top, values, (_, positives) in zip(bases, indices, verifier, relevance, strict=True)
             )
-            trials.append({"top_k": k, "first_stage_weight": weight, "Full-mAP": score})
-    best = max(trials, key=lambda row: (row["Full-mAP"], -row["top_k"], row["first_stage_weight"]))
+            trials.append({"top_k": k, "first_stage_weight": weight, **selection_metrics(aps, queries)})
+    best = max(trials, key=lambda row: (row["checkpoint_score"], -row["top_k"], row["first_stage_weight"]))
     result = {
         **expected,
         "selected_top_k": best["top_k"],
@@ -285,7 +287,7 @@ def main():
             resolve(cfg["cache"]["validation_first_stage_scores"]), val_gallery_path, val_query_path,
             checkpoint, marker, resolve(cfg["cache"]["validation_verifier"]), max(ks), device,
         )
-    with tracker.phase("Select top-K and fusion weight on validation Full-mAP"):
+    with tracker.phase("Select top-K and fusion weight on validation checkpoint score"):
         k, weight, selection = select_params(
             cfg, val_scores, val_indices, val_verifier, val_gallery, val_queries, validation_fingerprint
         )

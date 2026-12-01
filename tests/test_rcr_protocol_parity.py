@@ -35,9 +35,9 @@ def rcr_path(monkeypatch):
     monkeypatch.syspath_prepend(str(RCR / "src"))
 
 
-def rcr_functions(relative, *names):
+def rcr_functions(root, relative, *names):
     """Execute selected top-level functions of an RCR module, without its imports."""
-    tree = ast.parse((RCR / "src/rcr" / relative).read_text(encoding="utf-8"))
+    tree = ast.parse((root / "src/rcr" / relative).read_text(encoding="utf-8"))
     nodes = [n for n in tree.body if getattr(n, "name", None) in names]
     assert sorted(n.name for n in nodes) == sorted(names)
     namespace = {"re": re, "np": np, "linear_sum_assignment": linear_sum_assignment}
@@ -45,9 +45,9 @@ def rcr_functions(relative, *names):
     return [namespace[name] for name in names]
 
 
-def rcr_module(relative):
+def rcr_module(root, relative):
     spec = importlib.util.spec_from_file_location(
-        "rcr_parity_" + relative.replace("/", "_")[:-3], RCR / "src/rcr" / relative
+        "rcr_parity_" + relative.replace("/", "_")[:-3], root / "src/rcr" / relative
     )
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
@@ -66,10 +66,10 @@ def imported(tmp_path_factory):
 
 
 def test_import_matches_rcr_split_loader(imported):
-    from benchmark_data import load_jsonl, split_paths
+    from benchmark_data import load_jsonl, split_paths, verify_manifest
     from rcr.common.data import (
         load_rcr_data, required_identity_ids, sample_selection_texts,
-        split_image_ids, split_samples,
+        split_fingerprint, split_image_ids, split_samples,
     )
 
     data = load_rcr_data(FINAL)
@@ -77,6 +77,7 @@ def test_import_matches_rcr_split_loader(imported):
         gallery_path, query_path = split_paths(imported, split)
         gallery, queries = load_jsonl(gallery_path), load_jsonl(query_path)
         samples = split_samples(data, split)
+        assert verify_manifest(imported, split)["rcr_split_sha256"] == split_fingerprint(data, split)
         assert [g["image_id"] for g in gallery] == split_image_ids(data, split)
         assert [q["query_id"] for q in queries] == [s["sample_id"] for s in samples]
         for query, sample in zip(queries, samples, strict=True):
@@ -91,10 +92,10 @@ def test_import_matches_rcr_split_loader(imported):
             assert row["person_ids"] == sorted({h["identity_id"] for h in heads.get(row["image_id"], [])})
 
 
-def test_modification_routing_matches_rcr_fafa_on_every_query(imported):
+def test_modification_routing_matches_rcr_fafa_on_every_query(imported, legacy_rcr):
     from benchmark_data import load_jsonl, split_paths
 
-    (subject_changes,) = rcr_functions("baselines/fafa_adapter.py", "subject_changes")
+    (subject_changes,) = rcr_functions(legacy_rcr, "baselines/fafa_adapter.py", "subject_changes")
     samples = {s["sample_id"]: s for s in load_jsonl(FINAL / "samples.jsonl")}
     for split in ("val", "test"):
         for query in load_jsonl(split_paths(imported, split)[1]):
@@ -105,14 +106,14 @@ def test_modification_routing_matches_rcr_fafa_on_every_query(imported):
 
 def test_evaluator_matches_rcr_on_complete_splits_with_ties(imported, monkeypatch):
     from benchmark_data import load_jsonl, split_paths
-    from evaluate import evaluate_scores, rank_scores
+    from evaluate import evaluate_scores, rank_scores, score_validation
 
     try:
-        import torch  # noqa: F401
+        importlib.import_module("torch")
     except ImportError:  # evaluate_rankings itself never touches torch.
         monkeypatch.setitem(sys.modules, "torch", types.ModuleType("torch"))
     monkeypatch.delitem(sys.modules, "rcr.evaluation.evaluate", raising=False)
-    evaluate_rankings = importlib.import_module("rcr.evaluation.evaluate").evaluate_rankings
+    native_eval = importlib.import_module("rcr.evaluation.evaluate")
     samples = {s["sample_id"]: s for s in load_jsonl(FINAL / "samples.jsonl")}
     keys = {"ID-mAP": "id_map", "Full-mAP": "full_map",
             **{f"{a}-R@{k}": f"{b}_r{k}" for a, b in (("ID", "id"), ("Full", "full")) for k in (1, 5, 10)}}
@@ -124,20 +125,22 @@ def test_evaluator_matches_rcr_on_complete_splits_with_ties(imported, monkeypatc
         index = {key: i for i, key in enumerate(ids)}
         rankings = {q["query_id"]: [ids[i] for i in rank_scores(row, index[q["image_id"]])]
                     for q, row in zip(queries, scores, strict=True)}
-        native = evaluate_rankings(
+        native = native_eval.evaluate_rankings(
             [{**samples[q["query_id"]], "positive_image_ids": q["full_positive_ids"]} for q in queries],
             ids, {g["image_id"]: set(g["person_ids"]) for g in gallery}, rankings, candidate_ks=(),
         )
         ours = evaluate_scores(scores, gallery, queries)
+        assert score_validation(scores, gallery, queries)["checkpoint_score"] == pytest.approx(
+            native_eval.selection_metrics(native)["checkpoint_score"], abs=1e-12, rel=0)
         for key, native_key in keys.items():
-            assert ours["overall"][key] == pytest.approx(native["overall"][native_key], abs=1e-12)
+            assert ours["overall"][key] == pytest.approx(native["overall"][native_key], abs=1e-12, rel=0)
         assert set(ours["cases"]) == set(native["by_case"])
         for case, row in ours["cases"].items():
             assert row["num_queries"] == native["by_case"][case]["num_queries"]
             for key in ("ID-mAP", "ID-R@1", "Full-mAP", "Full-R@1"):
-                assert row[key] == pytest.approx(native["by_case"][case][keys[key]], abs=1e-12)
+                assert row[key] == pytest.approx(native["by_case"][case][keys[key]], abs=1e-12, rel=0)
         assert ours["overall"]["Macro-Full-mAP"] == pytest.approx(
-            fmean(row["full_map"] for row in native["by_case"].values()), abs=1e-12)
+            fmean(row["full_map"] for row in native["by_case"].values()), abs=1e-12, rel=0)
 
 
 class SeededSelector:
@@ -168,13 +171,13 @@ class SeededSelector:
 
 
 @pytest.mark.parametrize("spread", [0.02, 0.3, 2.0])
-def test_group_dual_and_shortage_membership_match_rcr_fafa(tmp_path, spread):
+def test_group_dual_and_shortage_membership_match_rcr_fafa(tmp_path, spread, legacy_rcr):
     """Hungarian anchors, cap 5, disjoint extras, fallbacks and padding vs RCR."""
     from cpr_person.detection import Detections, crop_person, protocol_config, read_rgb
     from cpr_person.localization import localize_queries, validate_localization
 
     select_rcr, choose_boxes = rcr_functions(
-        "baselines/fafa_adapter.py", "select_subject_members", "choose_boxes")
+        legacy_rcr, "baselines/fafa_adapter.py", "select_subject_members", "choose_boxes")
     rng = np.random.default_rng(17)
     counts = [8, 0, 1, 3, 6]  # crowded GROUP, empty, single, small, mid
     gallery, offsets, boxes, flags, sizes = [], [0], [], [], []
@@ -236,10 +239,10 @@ def test_group_dual_and_shortage_membership_match_rcr_fafa(tmp_path, spread):
         assert histogram[5] >= 1 and max(histogram) == 5
 
 
-def test_one_to_many_partial_setmatch_matches_rcr():
+def test_one_to_many_partial_setmatch_matches_rcr(legacy_rcr):
     from cpr_person.matching import aggregate_people, score_feature_sets
 
-    native = rcr_module("baselines/fafa_matching.py")
+    native = rcr_module(legacy_rcr, "baselines/fafa_matching.py")
     rng = np.random.default_rng(29)
     for k in range(1, 11):  # Up to two Subjects with five predicted members each.
         counts = rng.integers(0, 9, size=40)

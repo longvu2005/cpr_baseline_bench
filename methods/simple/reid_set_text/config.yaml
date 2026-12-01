@@ -17,7 +17,7 @@ fusion:
   alpha_selection:
     mode: validation
     fixed_alpha: 0.5
-    metric: Full-mAP
+    metric: checkpoint_score
     grid:
     - 0.0
     - 0.05

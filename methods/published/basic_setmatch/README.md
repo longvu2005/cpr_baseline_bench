@@ -13,7 +13,7 @@ python run_baseline.py basic_setmatch --rcr-detection-cache /path/to/rcr/cache/d
 ```
 
 Outputs remain `runs/basic_setmatch/scores.npy` and `run.json`.
-The unchanged evaluator handles reference-image exclusion and official positives.
+Query expansion uses up to 25 crops from other gallery images. The reference stays in the saved score matrix for the common evaluator.
 
 Read [the shared protocol and complete method table](../../../docs/baselines.md)
 for exact thresholds, unmatched references, Kaggle cache inspection/reuse,

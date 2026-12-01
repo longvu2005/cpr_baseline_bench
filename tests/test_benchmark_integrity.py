@@ -187,3 +187,81 @@ def test_s11_checkpoint_dependency_resolves_existing_adapter():
 def test_table_rejects_invalid_numeric_metrics(value):
     with pytest.raises(ValueError):
         build_tables.format_metric(value)
+
+
+def test_ipcir_query_weights_and_scaling_are_independent_of_other_queries_and_self():
+    torch = pytest.importorskip("torch")
+    score = functions("methods/published/imagine_and_seek/run.py", ["robust_components"],
+                      {"torch": torch})["robust_components"]
+    rng = np.random.default_rng(10)
+    original, target = rng.normal(size=(2, 3, 2, 6)).astype(np.float32)
+    source, proxy = rng.normal(size=(2, 2, 6)).astype(np.float32)
+    gallery = rng.normal(size=(8, 6)).astype(np.float32)
+    refs = np.array([2, 4])
+    cfg = {"retrieval": {"negative_topk": 3, "denominator_epsilon": 1e-6,
+                         "debiased_temperature": .3, "source_weight": .2,
+                         "semantic_weight": .5, "proxy_weight": .8}}
+    actual = score(original=original, target=target, gallery=gallery, source=source,
+                   proxy_mean=proxy, references=refs, cfg=cfg, device="cpu")
+    for i, ref in enumerate(refs):
+        eligible = np.delete(gallery, ref, axis=0)
+        penalty = np.maximum(original[:, i] @ eligible.T - target[:, i] @ eligible.T, 0)
+        neg = np.sort(penalty)[:, -3:].sum(axis=1)
+        weights = np.exp(neg / neg.max() / .3)
+        weights /= weights.sum()
+        direction = (target[:, i] - original[:, i]).mean(axis=0)
+        expected = (.2 * proxy[i].max() / source[i].max() * source[i]
+                    + .5 * proxy[i].max() / direction.max() * direction + .8 * proxy[i])
+        np.testing.assert_allclose(actual[0][i], weights @ target[:, i], atol=1e-6)
+        np.testing.assert_allclose(actual[2][i], expected, atol=1e-6)
+        np.testing.assert_allclose(actual[3][i], weights, atol=1e-6)
+    # An unchanged caption has no semantic direction; it still yields a finite query.
+    neutral = score(original=target, target=target, gallery=gallery, source=source,
+                    proxy_mean=proxy, references=refs, cfg=cfg, device="cpu")
+    assert np.isfinite(neutral[2]).all()
+    np.testing.assert_allclose(neutral[3], np.full((2, 3), 1/3))
+
+
+def test_basic_expands_only_from_eligible_crops_but_scores_the_complete_gallery():
+    torch = pytest.importorskip("torch")
+    cls = functions("methods/published/basic_setmatch/run.py", ["BasicScorer"],
+                    {"torch": torch})["BasicScorer"]
+    scorer = object.__new__(cls)
+    scorer.device = "cpu"
+    scorer.args = SimpleNamespace(standardize_features=False, do_query_expansion=True,
+                                  normalize_similarities=False, harris_lambda=.1)
+    generator = torch.Generator().manual_seed(3)
+    db = torch.nn.functional.normalize(torch.randn(32, 5, generator=generator))
+    query, text = db[:1], db[1:2]
+    scorer.projection = torch.eye(5)
+    scorer.centered_database = db
+    scores = scorer.score(query, text, reference_ranges=[(slice(0, 1), 0, 9)])
+    scorer.centered_database = db[9:]
+    expected = scorer.score(query, text)
+    assert scores.shape == (1, 32)
+    torch.testing.assert_close(scores[:, 9:], expected)
+
+
+def test_per_person_clip_encoder_sees_the_same_fractional_crop_as_the_selector(tmp_path):
+    torch = pytest.importorskip("torch")
+    from PIL import Image
+    from cpr_person.detection import crop_person, read_rgb
+
+    pixels = np.arange(8 * 11 * 3, dtype=np.uint8).reshape(8, 11, 3)
+    path = tmp_path / "im.png"
+    Image.fromarray(pixels).save(path)
+    box = [-1.5, 1.6, 7.4, 8.5]
+    expected = np.array(read_rgb(path).crop(box))
+    seen = []
+    def preprocess(crop):
+        seen.append(np.array(crop))
+        return torch.ones(2)
+    compute = functions("methods/simple/person_compose_setmatch/run.py", ["compute_person_features"],
+                        {"torch": torch, "read_rgb": read_rgb, "crop_person": crop_person,
+                         "image_path": lambda *_: path, "os": os, "meta_path": lambda p: p.with_suffix(".json"),
+                         "write_json": atomic_json})["compute_person_features"]
+    model = SimpleNamespace(encode_image=lambda batch: batch, text_projection=torch.eye(2))
+    compute(gallery=[{"path": str(path)}], offsets=np.array([0, 1]), boxes=np.array([box]),
+            model=model, preprocess=preprocess, cache_path=tmp_path / "crop.npy", cache_meta={},
+            batch_size=1, device="cpu", np_dtype=np.float32)
+    np.testing.assert_array_equal(seen[0], expected)

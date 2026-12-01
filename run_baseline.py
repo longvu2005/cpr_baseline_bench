@@ -26,7 +26,7 @@ from pathlib import Path
 
 from benchmark_progress import format_duration
 from benchmark_data import (DATA_PROTOCOL, describe_gallery_link, ensure_gallery_layout,
-                            manifest_fingerprint, manifest_image_digest, split_paths)
+                            manifest_image_digest, split_paths, verify_manifest)
 from cpr_person.cache import atomic_json, sha256_file
 from cpr_person.protocol import PERSON_METHODS, RCR_SCENE_CLIP_METHODS, RESULT_PROTOCOL, require_aligned_run
 from cpr_person.rcr_cache import RCR_DETECTION_ENV, rcr_index_path
@@ -37,6 +37,10 @@ METHOD_ROOTS = (
     ROOT / "methods" / "published",
 )
 EXTERNAL_CHECKPOINT_UNAVAILABLE = 42
+SCORE_DEPENDENCIES = {
+    "reid_set_qwen_edit_proxy": ("groundingdino_clipreid_set", "qwen_image_edit_clip"),
+    "retrieve_qwen25vl_rerank": ("groundingdino_clipreid_set_text",),
+}
 
 
 @dataclass(frozen=True)
@@ -130,7 +134,8 @@ def discover_methods() -> list[MethodSpec]:
             "Every configured method must provide requirements.txt and run.py."
         )
 
-    return methods
+    # The two score consumers run after all independent producers.
+    return sorted(methods, key=lambda method: method.method_id in SCORE_DEPENDENCIES)
 
 
 def resolve_method(name: str, methods: list[MethodSpec]) -> MethodSpec:
@@ -214,13 +219,19 @@ def run_pipeline(
 ) -> bool:
     from baseline_environment import prepare_method_python
 
-    if method.method_id in PERSON_METHODS:
-        os.environ[RCR_DETECTION_ENV] = str(rcr_index_path(required=True))
     total = 6
     print(f"Method : {method.method_id}", flush=True)
     print(f"Path   : {method.relative_directory}", flush=True)
     run_path = ROOT / "runs" / method.method_id / "run.json"
     run_path.unlink(missing_ok=True)
+
+    if method.method_id in PERSON_METHODS:
+        os.environ[RCR_DETECTION_ENV] = str(rcr_index_path(required=True))
+    test_info, val_info = (verify_manifest(ROOT, split) for split in ("test", "val"))
+    if any("rcr_split_sha256" not in info for info in (test_info, val_info)):
+        raise ValueError("Reimport the RCR final export with prepare_data.py to bind the split hashes")
+    data_fingerprint = test_info["fingerprint"]
+    validation_fingerprint = val_info["fingerprint"]
 
     from cpr_baselines.preflight import require_readiness
     import yaml
@@ -279,8 +290,6 @@ def run_pipeline(
     frozen_config_sha = sha256_file(method.config_path)
     assets_before = snapshot(frozen_config, ROOT)
     implementation_before = execution_identity(method.run_path)["implementation"]
-    data_fingerprint = manifest_fingerprint(ROOT)
-    validation_fingerprint = manifest_fingerprint(ROOT, "val")
     test_images = manifest_image_digest(ROOT, split_paths(ROOT, "test")[0])
     val_images = manifest_image_digest(ROOT, split_paths(ROOT, "val")[0])
     run_step(
@@ -290,8 +299,7 @@ def run_pipeline(
         [method_python, "-u", str(method.run_path.relative_to(ROOT))],
         child_env=method_env,
     )
-    if (manifest_fingerprint(ROOT) != data_fingerprint
-            or manifest_fingerprint(ROOT, "val") != validation_fingerprint):
+    if verify_manifest(ROOT, "test") != test_info or verify_manifest(ROOT, "val") != val_info:
         raise RuntimeError("RCR manifests changed during inference; rerun this baseline.")
     if (manifest_image_digest(ROOT, split_paths(ROOT, "test")[0]) != test_images
             or manifest_image_digest(ROOT, split_paths(ROOT, "val")[0]) != val_images):
@@ -319,6 +327,10 @@ def run_pipeline(
     run["execution_receipt"] = {"schema": "native-method-run-v1", "method": method.method_id,
         "entrypoint_sha256": sha256_file(method.run_path), "complete_canonical_test_gallery": True,
         "process_succeeded": True, "environment": execution, "synthetic_model_substitution": False}
+    run["split_sha256"] = test_info["rcr_split_sha256"]
+    if run.get("validation_fingerprint") is not None:
+        run["validation_sha256"] = val_info["rcr_split_sha256"]
+        run["validation_image_sha256"] = val_images
     run.update(result_protocol=RESULT_PROTOCOL, implementation=implementation_before, split="test", data_protocol=DATA_PROTOCOL, data_fingerprint=data_fingerprint,
                scores_sha256=sha256_file(run_path.with_name("scores.npy")))
     atomic_json(run_path, run)
@@ -437,11 +449,9 @@ def main() -> None:
 
     if args.all:
         check_table_builder()
-        dependencies = {"reid_set_qwen_edit_proxy": ("groundingdino_clipreid_set", "qwen_image_edit_clip"),
-                        "retrieve_qwen25vl_rerank": ("groundingdino_clipreid_set_text",)}
         failures, status = [], {}
         for method in methods:
-            blocked = [source for source in dependencies.get(method.method_id, ())
+            blocked = [source for source in SCORE_DEPENDENCIES.get(method.method_id, ())
                        if status.get(source, {}).get("state") != "completed"]
             if blocked:
                 (ROOT/'runs'/method.method_id/'run.json').unlink(missing_ok=True)

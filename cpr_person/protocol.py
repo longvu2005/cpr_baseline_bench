@@ -79,9 +79,8 @@ def require_score_artifact(run, path):
         raise RuntimeError("Source scores differ from their completed run; rerun the source baseline")
 
 
-# v6: genuine RCR scene/detection indexes are read directly (no forced verified
-# copy). Results from earlier protocols must be rerun, not relabelled.
-RESULT_PROTOCOL = "rcr-final-hfscene-person-v6-direct-rcr-caches"
+# The validation objective, shared pixel crops and RCR split provenance changed.
+RESULT_PROTOCOL = "rcr-final-hfscene-person-v7"
 
 
 def current_implementation(run, root):

@@ -4,10 +4,10 @@ from pathlib import Path
 
 import numpy as np
 
-from benchmark_data import gallery_image_digest, load_jsonl, split_paths, verify_manifest
+from benchmark_data import load_jsonl, split_paths, verify_manifest
 from cpr_person.cache import atomic_json, read_json
-from evaluate import full_map
-from .scene_clip import scene_identity
+from evaluate import score_validation
+from .scene_clip import gallery_fingerprint
 
 
 def late_zscore(scores, self_indices, epsilon):
@@ -49,8 +49,8 @@ def select_image_weight(image_scores, text_scores, gallery, queries, grid, *, ea
             mixed = weight * image_scores + (1.0 - weight) * text_scores
         else:
             mixed = mix_early_scores(image_scores, text_scores, *early_features, weight)
-        trials.append({"image_weight": weight, "Full-mAP": full_map(mixed, gallery, queries)})
-    best = max(trials, key=lambda row: (row["Full-mAP"], -abs(row["image_weight"] - 0.5), -row["image_weight"]))
+        trials.append({"image_weight": weight, **score_validation(mixed, gallery, queries)})
+    best = max(trials, key=lambda row: (row["checkpoint_score"], -abs(row["image_weight"] - 0.5), -row["image_weight"]))
     return best["image_weight"], best["Full-mAP"], trials
 
 
@@ -63,15 +63,15 @@ def tune_clip_fusion(root, cfg, output, device, encode_validation, *, epsilon=No
     if grid != [i/20 for i in range(21)]:
         raise ValueError("Early/late fusion must use exactly 21 weights from 0 to 1")
     # Same images and model must define both the val feature cache and lock.
-    image_signature = gallery_image_digest(root, gallery)
+    features = gallery_fingerprint(cfg["model"]["checkpoint"], gallery_path, cfg["model"]["name"])
     fingerprint = {
-        "schema": "clip-fusion-rcr-proposed-hf-v2",
+        "schema": "clip-fusion-rcr-proposed-hf-v3",
+        "metric": "checkpoint_score",
+        "gallery_features": features,
         "method": cfg["method"],
-        "encoder": scene_identity(cfg["model"]["checkpoint"]),
         "encoder_device": device.type,
         "runtime": cfg["runtime"],
         "validation_fingerprint": validation,
-        "validation_image_signature": image_signature,
         "image_weights": grid,
         "epsilon": epsilon,
     }
@@ -88,7 +88,7 @@ def tune_clip_fusion(root, cfg, output, device, encode_validation, *, epsilon=No
 
     queries = load_jsonl(query_path)
     gallery_features, text_features = encode_validation(
-        gallery_path, gallery, queries, image_signature
+        gallery, queries, features
     )
     gallery_index = {row["image_id"]: index for index, row in enumerate(gallery)}
     self_indices = np.asarray([gallery_index[query["image_id"]] for query in queries])
@@ -116,7 +116,7 @@ def tune_clip_fusion(root, cfg, output, device, encode_validation, *, epsilon=No
         raise RuntimeError("Validation manifests changed during CLIP selection")
     record = {
         "split": "val",
-        "metric": "Full-mAP",
+        "metric": "checkpoint_score",
         "image_weight": weight,
         "text_weight": 1.0 - weight,
         "validation_full_map": score,

@@ -68,6 +68,9 @@ def read_rcr_index(path):
         detector.get(key) != value for key, value in RCR_DETECTOR.items()
     ):
         raise ValueError("RCR detection model or thresholds differ from the benchmark configuration")
+    for revision in (detector.get("revision"), index.get("model_revision")):
+        if revision is not None and revision != "a2bb814dd30d776dcf7e30523b00659f4f141c71":
+            raise ValueError("RCR detector revision differs from the benchmark")
     ids = index["image_ids"]
     if (not isinstance(ids, list) or not ids
             or any(not isinstance(value, str) or not value for value in ids)

@@ -18,8 +18,8 @@ def tune_siglip2(cfg, marker, device, output, backend_factory=build_backend):
     """Tune once on val; never expose relevance labels to the encoder."""
     if cfg["method"] != "siglip2_compose" or cfg["cpr_supervision"] != "Val only":
         raise ValueError("SigLIP2 validation selection requires its Val only protocol")
-    if cfg["composition"]["alpha_selection"] != "validation_full_map":
-        raise ValueError("SigLIP2 alpha selection must use validation Full-mAP")
+    if cfg["composition"]["alpha_selection"] != "validation_checkpoint_score":
+        raise ValueError("SigLIP2 alpha selection must use the RCR checkpoint score")
     grid = sorted({float(value) for value in cfg["tuning"]["image_weights"]})
     if grid != [i / 20 for i in range(21)]:
         raise ValueError("SigLIP2 alpha grid must span 0..1 in steps of 0.05")
@@ -84,13 +84,15 @@ def tune_siglip2(cfg, marker, device, output, backend_factory=build_backend):
     references = np.asarray([index[row["image_id"]] for row in queries], np.int64)
     image_scores = np.empty((len(queries), len(gallery)), dtype=np.float32)
     text_scores = np.empty_like(image_scores)
-    g = torch.from_numpy(np.asarray(gallery_features)).to(device)
+    # Both scoring and early-fusion selection use this potentially read-only cache.
+    text_features = np.array(text_features, copy=True)
+    g = torch.tensor(np.asarray(gallery_features), device=device)
     batch = int(runtime["score_query_batch_size"])
     with torch.inference_mode():
         for start in range(0, len(queries), batch):
             stop = min(start + batch, len(queries))
             r = torch.from_numpy(np.asarray(gallery_features[references[start:stop]])).to(device)
-            t = torch.from_numpy(np.asarray(text_features[start:stop])).to(device)
+            t = torch.from_numpy(text_features[start:stop]).to(device)
             image_scores[start:stop] = (r @ g.T).cpu().numpy()
             text_scores[start:stop] = (t @ g.T).cpu().numpy()
 
@@ -101,7 +103,7 @@ def tune_siglip2(cfg, marker, device, output, backend_factory=build_backend):
     if (verify_manifest(ROOT, "val") != validation or image_digest(gallery) != val_images):
         raise RuntimeError("Validation manifests or image bytes changed during tuning")
     receipt = {
-        "split": "val", "metric": "Full-mAP", "image_weight": weight,
+        "split": "val", "metric": "checkpoint_score", "image_weight": weight,
         "text_weight": 1.0 - weight, "validation_full_map": score,
         "fingerprint": fingerprint, "trials": trials,
     }

@@ -8,17 +8,19 @@ This supports a comparison of frozen pretrained transfer systems and explicit
 CPR adapters. It does not establish equal backbone capacity, training data,
 training supervision or inference cost.
 
-On 2026-11-09, RCR commit `2fe92766d5158f8dd87297d3bc4cb6280b8ed63b`
-exported these complete final splits (version 0.1.0):
+RCR commit `2da4b8715041ec9c2184d4fa3fd1ed5936ee0c12` has the following
+final splits (version 0.1.0).
 
 | Split | Queries | Gallery | Individual | Group | Dual | Relational |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | val | 1,799 | 5,684 | 1,320 | 168 | 149 | 162 |
 | test | 2,307 | 7,868 | 1,319 | 329 | 318 | 341 |
 
-Counts come from actual finalized files, not older prose in the RCR protocol
-document. Reimport the release used for the paper and retain its manifest hashes.
-Matching a version string alone is insufficient because content can change.
+For a paper comparison, match `run.json.split_sha256` to the Proposed test run
+and `validation_sha256` to its validation run or checkpoint selection record.
+The importer computes the same digest as RCR from the ordered samples, projected
+positives, images and head annotations. The baseline manifest also preserves its
+own ordered file hashes. Reimport the final export and rerun the v7 pipeline.
 
 The baseline evaluator and RCR's `evaluate_rankings` are directly tested on
 synthetic full rankings with ties for both complete final splits, including
@@ -41,7 +43,10 @@ localizer is a method component; sharing detector boxes does not imply identical
 localization or equal training supervision with the proposed model.
 
 Early/late CLIP fusion, SigLIP2-Compose, groundingdino_clipreid_set_text, reid_set_qwen_edit_proxy, per_person_clip_compose_setmatch, retrieve_qwen25vl_rerank and Instruct-ReID select parameters on complete val.
-Other defaults are predeclared. If any predeclared prompt, cap, checkpoint or
+All eight use the Proposed default `checkpoint_score = (Full-mAP + Macro-Full-mAP) / 2`.
+Each candidate is scored on the complete eligible validation gallery. Candidate grids
+and tie rules remain method-specific. Report Proposed as train + val, including
+its checkpoint and calibration search. Other defaults are predeclared. If any predeclared prompt, cap, checkpoint or
 adapter setting was actually chosen using RCR val in earlier experiments,
 report that validation use truthfully. No test metric or example may select
 settings or the subset of methods reported as the final comparison.
@@ -52,11 +57,17 @@ training-free. A supervised RCR Proposed model and frozen transfer baselines
 can share a benchmark table when their supervision is explicit; this is not an
 isolation of architecture under matched training conditions.
 
+BASIC excludes every crop of the reference image from its top-25 expansion.
+Imagine-and-Seek applies the LDRE-L + IP-CIR equations per query. Each query
+estimates caption weights over its eligible gallery and scales its proxy from
+its own features. The released batch implementation pools these statistics
+across evaluation queries. Label this row as the per-query RCR adaptation.
+
 ## Remaining scientific requirements
 
 - Instruct-ReID retains unnormalized native negative squared Euclidean scoring.
   Its unmatched penalty is selected on complete val using the declared native
-  quantile grid and Full-mAP, then frozen for test. Report it as `Val only`.
+  quantile grid and the validation checkpoint score, then frozen for test. Report it as `Val only`.
   Preserve the selection receipt; CPU contracts do not establish behavior with
   actual Instruct weights. Independent external calibration is a separately
   predeclared alternative, never chosen using test.

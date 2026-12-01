@@ -19,7 +19,7 @@ def prepare_runtime(*, skip_install=False):
     )
     os.environ["CPR_SCENE_CLIP_PYTHON"] = python
     os.environ["CPR_SELECTOR_RUNTIME"] = json.dumps(
-        probe_runtime(python), sort_keys=True
+        probe_runtime(python, isolated=True), sort_keys=True
     )
     return python, env
 

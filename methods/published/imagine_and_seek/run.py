@@ -318,52 +318,50 @@ def prepare_proxies(cfg: dict[str, Any], config_path: Path) -> tuple[Path, list[
 
 def robust_components(
     *, original: np.ndarray, target: np.ndarray, gallery: np.ndarray,
-    source: np.ndarray, proxy_mean: np.ndarray, cfg: dict[str, Any], device: torch.device,
-) -> tuple[np.ndarray, np.ndarray, np.ndarray, list[float]]:
-    """Mirror released retrieval_circo.py debiasing + robust_aug_img equations."""
+    source: np.ndarray, proxy_mean: np.ndarray, references: np.ndarray, cfg: dict[str, Any], device: torch.device,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray, list[list[float]]]:
+    """Apply the released equations to each query and its eligible gallery."""
     r = cfg["retrieval"]
-    ncap, nq, dim = target.shape
+    ncap, nq, _ = target.shape
     gallery_t = torch.from_numpy(np.asarray(gallery)).to(device=device, dtype=torch.float32)
     neg_values = []
-    topk = min(int(r["negative_topk"]), gallery_t.shape[0])
+    topk = min(int(r["negative_topk"]), len(gallery) - 1)
+    if topk < 1 or references.shape != (nq,) or np.any((references < 0) | (references >= len(gallery))):
+        raise ValueError("Expected one gallery reference per query and a nonempty eligible gallery")
+    query_rows = torch.arange(nq, device=device)
+    self_cols = torch.as_tensor(references, device=device)
 
     for i in progress_bar(range(ncap), desc="IP-CIR caption debias weights", total=ncap, unit="caption"):
         gt = torch.from_numpy(target[i]).to(device=device, dtype=torch.float32)
         bo = torch.from_numpy(original[i]).to(device=device, dtype=torch.float32)
-        # Source code: diff=(target_sim-original_sim), keep only negative entries,
-        # negate, top-k per query, then SUM over all queries to obtain one weight/sample.
         diff = gt @ gallery_t.T - bo @ gallery_t.T
-        penalty = torch.where(diff < 0, -diff, torch.zeros_like(diff))
-        neg_values.append(float(torch.topk(penalty, k=topk, dim=-1).values.sum().item()))
+        penalty = (-diff).clamp_min_(0)
+        penalty[query_rows, self_cols] = 0
+        neg_values.append(penalty.topk(topk, dim=1).values.sum(dim=1))
         del gt, bo, diff, penalty
 
-    neg = torch.tensor(neg_values, dtype=torch.float32, device=device)
-    maximum = torch.max(neg)
+    neg = torch.stack(neg_values)
     eps = float(r["denominator_epsilon"])
-    if float(maximum) <= eps:
-        weights_t = torch.full_like(neg, 1.0 / ncap)
-    else:
-        weights_t = torch.softmax(neg / maximum / float(r["debiased_temperature"]), dim=0)
-    weights = weights_t.cpu().numpy().astype(np.float32)
-    debiased = np.tensordot(weights, target, axes=(0, 0)).astype(np.float32, copy=False)
+    maximum = neg.amax(dim=0, keepdim=True)
+    scaled = torch.where(maximum > eps, neg / maximum.clamp_min(eps), 0.0)
+    weights = (scaled / float(r["debiased_temperature"])).softmax(dim=0).cpu().numpy()
+    debiased = np.einsum("cq,cqd->qd", weights, target)
     robust_direction = (target - original).mean(axis=0).astype(np.float32, copy=False)
 
-    # Released code uses scalar max() over the complete feature tensors (not per-query).
-    proxy_max = float(np.max(proxy_mean))
-    source_max = float(np.max(source))
-    direction_max = float(np.max(robust_direction))
-    if abs(source_max) < eps or abs(direction_max) < eps:
-        raise RuntimeError(
-            f"IP-CIR robust scaling denominator too small: source_max={source_max}, direction_max={direction_max}"
-        )
+    proxy_max = proxy_mean.max(axis=1, keepdims=True)
+    def scale(vector):
+        denominator = vector.max(axis=1, keepdims=True)
+        ratio = np.divide(proxy_max, denominator, out=np.zeros_like(proxy_max), where=np.abs(denominator) >= eps)
+        return ratio * vector
+
     robust = (
-        float(r["source_weight"]) * (proxy_max / source_max) * source
-        + float(r["semantic_weight"]) * (proxy_max / direction_max) * robust_direction
+        float(r["source_weight"]) * scale(source)
+        + float(r["semantic_weight"]) * scale(robust_direction)
         + float(r["proxy_weight"]) * proxy_mean
     ).astype(np.float32, copy=False)
     if not np.isfinite(robust).all() or not np.isfinite(debiased).all():
         raise RuntimeError("Non-finite IP-CIR representation")
-    return debiased, robust_direction, robust, [float(x) for x in weights]
+    return debiased, robust_direction, robust, weights.T.tolist()
 
 
 def validate_scores(scores: np.ndarray, shape: tuple[int, int]) -> None:
@@ -474,7 +472,7 @@ def main() -> None:
         )
         debiased, robust_direction, robust, caption_weights = robust_components(
             original=original, target=target, gallery=np.asarray(gallery_features),
-            source=source, proxy_mean=proxy_mean, cfg=cfg, device=device,
+            source=source, proxy_mean=proxy_mean, references=qidx, cfg=cfg, device=device,
         )
 
     with tracker.phase("Compute complete released IP-CIR balancing scores"):
@@ -508,7 +506,7 @@ def main() -> None:
             "group": cfg["group"],
             "paper": cfg["paper"],
             "implementation_status": "OFFICIAL_SOURCE_ADAPTED",
-            "paper_configuration": "LDRE-L + IP-CIR",
+            "paper_configuration": "LDRE-L + IP-CIR (per-query RCR adaptation)",
             "adapter_version": ADAPTER_VERSION,
             "training_free": True,
             "cpr_supervision": "No",
@@ -517,7 +515,8 @@ def main() -> None:
                 "preprocess": "released targetpad ratio 1.25",
                 "nums_caption": int(cfg["retrieval"]["nums_caption"]),
                 "debiased_temperature": float(cfg["retrieval"]["debiased_temperature"]),
-                "caption_weights": caption_weights,
+                "caption_weights_by_query": caption_weights,
+                "statistics_scope": "single_query_nonself_gallery",
                 "source_weight": float(cfg["retrieval"]["source_weight"]),
                 "semantic_weight": float(cfg["retrieval"]["semantic_weight"]),
                 "proxy_weight": float(cfg["retrieval"]["proxy_weight"]),
@@ -525,7 +524,7 @@ def main() -> None:
                 "fusion_source": cfg["fusion"].get("source"),
                 "formula": "Sf=lambda*St+(1-lambda)*(Sp*St)",
                 "baseline": "LDRE-L",
-                "important": "IP-CIR is plug-and-play over a baseline. This adapter reproduces the paper's CLIP-L branch: LDRE-L + IP-CIR; P5 LinCIR-L is intentionally not substituted for the paper's LinCIR-G branch.",
+                "important": "This RCR adaptation uses the paper's LDRE-L + IP-CIR branch with per-query caption weights and scaling.",
             },
             "generator": {
                 "author_repository": cfg["author_source"]["repository"],

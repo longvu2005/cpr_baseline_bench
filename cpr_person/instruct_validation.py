@@ -144,7 +144,7 @@ def select_for_instruct(
         raise RuntimeError("Validation manifests changed during selection")
     cfg["setmatch"].update(
         unmatched_score=float(value),
-        unmatched_score_source="validation_Full_mAP_native_distance_quantiles",
+        unmatched_score_source="validation_checkpoint_score_native_distance_quantiles",
         calibration_provenance={
             "selection_split": "val",
             "artifact": str(selection_path),
