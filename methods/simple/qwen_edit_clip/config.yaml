@@ -1,5 +1,5 @@
 method: qwen_image_edit_clip
-display_name: Qwen-Image-Edit-2509 + CLIP ViT-B/32
+display_name: Qwen-Image-Edit-2509 + SigLIP2 Base/16-256
 group: Simple / Obvious Baselines
 cpr_supervision: 'No'
 
@@ -29,9 +29,9 @@ generator:
     image_format: PNG
 
 retriever:
-  name: openai/clip-vit-base-patch32
-  checkpoint: checkpoints/clip/hf-vit-base-patch32
-  revision: 3d74acf9a28c67741b2f4f2ea7635f0aaf6f0268
+  name: google/siglip2-base-patch16-256
+  checkpoint: checkpoints/siglip2/base-patch16-256
+  revision: 3f9f96cb90da5dbc758b01813f2f6f1aee24c1ab
 
 runtime:
   device: cuda
@@ -44,7 +44,7 @@ cache:
   edited_queries_dir: runs/qwen_image_edit_clip/cache/edited_queries
   edited_queries_manifest: runs/qwen_image_edit_clip/cache/edited_queries.jsonl
   edited_query_features: runs/qwen_image_edit_clip/cache/edited_query_features.npy
-  gallery_features: runs/clip_image/gallery_features_vit_b32.npy
+  gallery_features: runs/clip_image/gallery_features_siglip2_base.npy
 
 data:
   gallery_manifest: data/test/gallery.jsonl

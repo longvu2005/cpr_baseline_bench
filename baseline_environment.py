@@ -141,8 +141,8 @@ def _smoke_test(executable: Path, requirements: str, env: dict[str, str]) -> Non
     imports = ["import numpy", "import torch"]
     if "github.com/openai/CLIP" in requirements or "git+https://github.com/openai/CLIP" in requirements:
         imports.append("import clip")
-    if "transformers==4.56.2" in requirements:
-        imports.append("from transformers import AutoProcessor, AutoModelForZeroShotObjectDetection")
+    if "sentencepiece==0.2.1" in requirements:
+        imports.append("from transformers import AutoTokenizer, SiglipVisionModel, SiglipTextModel")
     elif "transformers" in requirements:
         imports.append("from transformers import AutoTokenizer, BertModel")
     try:

@@ -2,7 +2,7 @@
 """Prepare the external artifacts required by the CLIP-ReID Subject Set.
 
 The root runner prepares separate shared CLIP and native method environments.
-This preparer checks the RCR BPJDet-S index and prepares the CLIP selector, the
+This preparer checks the RCR BPJDet-S index and prepares the SigLIP2 selector, the
 pinned CLIP-ReID source, its MSMT17 weights, and its OpenAI CLIP backbone.
 Inference consumes only these prepared artifacts.
 """
@@ -259,7 +259,7 @@ def prepare(config_path: Path, force: bool) -> None:
     tracker = PhaseTracker("clipreid_set_prepare", total=4)
     cfg = load_yaml(config_path)
 
-    tracker.advance("Check the RCR index and prepare the shared CLIP selector")
+    tracker.advance("Check the RCR index and prepare the shared SigLIP2 selector")
     prepare_shared(force)
 
     tracker.advance("Pin official CLIP-ReID source")

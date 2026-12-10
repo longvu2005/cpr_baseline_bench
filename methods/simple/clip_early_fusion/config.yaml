@@ -1,9 +1,11 @@
 method: clip_early_fusion
 
+group: Simple / Obvious Baselines
+cpr_supervision: 'Val only'
 model:
-  name: openai/clip-vit-base-patch32
-  checkpoint: checkpoints/clip/hf-vit-base-patch32
-  revision: 3d74acf9a28c67741b2f4f2ea7635f0aaf6f0268
+  name: google/siglip2-base-patch16-256
+  checkpoint: checkpoints/siglip2/base-patch16-256
+  revision: 3f9f96cb90da5dbc758b01813f2f6f1aee24c1ab
 
 tuning:
   image_weights: [0.0, 0.05, 0.1, 0.15, 0.2, 0.25, 0.3, 0.35, 0.4, 0.45, 0.5,
@@ -12,9 +14,13 @@ tuning:
 runtime:
   device: auto
   batch_size: 32
-  text_batch_size: 128
+  text_batch_size: 48
   score_batch_size: 128
   num_workers: 0
+
+data:
+  gallery_manifest: data/test/gallery.jsonl
+  query_manifest: data/test/queries.jsonl
 
 output:
   dir: runs/clip_early_fusion

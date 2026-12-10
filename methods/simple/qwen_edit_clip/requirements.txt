@@ -9,9 +9,3 @@ huggingface_hub>=0.28,<1
 transformers==4.50.3
 diffusers>=0.35.0
 safetensors
-
-# Official OpenAI CLIP implementation, pinned to the same commit used by the
-# other ViT-B/32 simple baselines in this benchmark.
-git+https://github.com/openai/CLIP.git@a1d071733d7111c9c014f024669f959182114e33
-ftfy==6.3.1
-wcwidth==0.2.13

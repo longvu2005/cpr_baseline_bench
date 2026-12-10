@@ -1,5 +1,5 @@
 method: qwen25vl_rewrite_clip
-display_name: Qwen2.5-VL Rewrite + CLIP ViT-B/32
+display_name: Qwen2.5-VL Rewrite + SigLIP2 Base/16-256
 group: Simple / Obvious Baselines
 cpr_supervision: 'No'
 
@@ -30,9 +30,9 @@ mllm:
     Modification text: {modification}
 
 retriever:
-  name: openai/clip-vit-base-patch32
-  checkpoint: checkpoints/clip/hf-vit-base-patch32
-  revision: 3d74acf9a28c67741b2f4f2ea7635f0aaf6f0268
+  name: google/siglip2-base-patch16-256
+  checkpoint: checkpoints/siglip2/base-patch16-256
+  revision: 3f9f96cb90da5dbc758b01813f2f6f1aee24c1ab
 
 runtime:
   device: cuda
@@ -43,14 +43,14 @@ runtime:
   qwen_4bit_compute_dtype: float16
   qwen_4bit_use_double_quant: true
   clip_image_batch_size: 32
-  clip_text_batch_size: 128
+  clip_text_batch_size: 48
   clip_score_batch_size: 128
   num_workers: 4
 
 cache:
   rewritten_queries: runs/qwen25vl_rewrite_clip/cache/rewritten_queries.jsonl
   rewritten_text_features: runs/qwen25vl_rewrite_clip/cache/rewritten_text_features.npy
-  gallery_features: runs/clip_image/gallery_features_vit_b32.npy
+  gallery_features: runs/clip_image/gallery_features_siglip2_base.npy
 
 data:
   gallery_manifest: data/test/gallery.jsonl

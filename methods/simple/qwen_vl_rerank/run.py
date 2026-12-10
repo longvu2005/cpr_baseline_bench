@@ -108,7 +108,7 @@ def s6_sources(cfg,main_g,main_q,val_g,val_q):
     from cpr_person.adapter import require_person_branch
     require_score_artifact(run, main_scores)
     require_aligned_run(run, f["method"])
-    from cpr_baselines.scene_clip import require_current_scene_run
+    from cpr_baselines.scene_encoder import require_current_scene_run
     require_current_scene_run(run)
     require_person_branch(run, main_g, main_q)
     if alpha is None or not isinstance(alpha.get('selected_alpha'),(int,float)): raise RuntimeError('Missing/stale S6 alpha_selection.json')
@@ -317,8 +317,8 @@ def main():
             "cpr_supervision": cfg["cpr_supervision"],
             "adapter_version": ADAPTER_VERSION,
             "first_stage_method": cfg["first_stage"]["method"],
-            "scene_clip_sha256": first_stage["scene_clip_sha256"],
-            "scene_clip": first_stage["scene_clip"],
+            "shared_encoder_sha256": first_stage["shared_encoder_sha256"],
+            "shared_encoder": first_stage["shared_encoder"],
             "shared_person_protocol": first_stage["shared_person_protocol"],
             "verifier": {key: cfg["verifier"][key] for key in ("repo_id", "revision")},
             "selected_top_k": k,

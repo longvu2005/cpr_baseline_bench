@@ -44,7 +44,7 @@ accept `--config` and require preparation first. Every run writes
 
 The top-level runner prepares the captioner's isolated environment and then
 verifies the shared person cache. The preparer projects boxes from the mounted
-RCR detection index and runs the shared CLIP selector when needed. Caption
+RCR detection index and runs the shared SigLIP2 selector when needed. Caption
 inference reads those verified caches. The check-only path used by
 `--skip-install` requires them to be ready.
 
@@ -64,7 +64,7 @@ To use a read-only mount for the projected boxes and memberships, set
   and case labels are excluded from model input.
 - All models are frozen. SigLIP2 selects one global fusion weight on the complete
   RCR validation split by the RCR checkpoint score, using the same 21-weight grid and tie rule as
-  CLIP Early Fusion. No test-label tuning, benchmark training, retrieval feedback
+  SigLIP2 Early Fusion. No test-label tuning, benchmark training, retrieval feedback
   to Qwen, or query-specific fusion selection is used.
 - Scores cover the full gallery and retain a finite reference-image entry. Only
   the original evaluator excludes the reference. ID/Full mAP, Recall and
@@ -80,7 +80,9 @@ To use a read-only mount for the projected boxes and memberships, set
   Scene results without an image digest are rejected; rerun them with the current adapter.
 - Metadata records prompts, pixel/token budgets, revisions, SHA-256 values,
   runtime/package versions, row ordering and shared-person provenance.
-  Backbone sizes and compute costs still differ.
+  Backbone sizes and compute costs still differ. The shared selector is calibrated
+  once on VAL; every person method, including structured captions, reports
+  `Val only` and preserves the same frozen calibration receipt.
 
 ## Captioning and caches
 
@@ -109,7 +111,7 @@ descriptions and component offsets.
 
 | Asset | Official source | Detail |
 | --- | --- | --- |
-| SigLIP2 | [Google](https://huggingface.co/google/siglip2-so400m-patch14-384) | Fixed 384-pixel SO400M; 64 text tokens |
+| SigLIP2 | [Google](https://huggingface.co/google/siglip2-base-patch16-256) | Pinned Base/16-256; ordered 63-token blocks; same as Early Fusion |
 | SEARLE-XL | [Authors](https://github.com/miccunifi/SEARLE) | Official 768/3072/768 Phi; verified checksum in config |
 | Context-I2W | [Authors](https://github.com/Pter61/context-i2w) | Custom vocabulary; both CLIP/mapper state dicts load strictly |
 | FTI4CIR | [Code](https://github.com/iLearn-Lab/SIGIR24-FTI4CIR), [weights](https://huggingface.co/iLearn-Lab/SIGIR24-FTI4CIR) | Serialized IMG2TEXT; official HF checksum in config |

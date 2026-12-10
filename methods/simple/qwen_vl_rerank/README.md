@@ -22,7 +22,7 @@ This is **not** a reproduction of PinPoint. PinPoint (CVPR 2026) is cited only a
 
 ## Models
 
-- first-stage retriever: **CLIP-ReID Subject Set + Global CLIP Text** (`groundingdino_clipreid_set_text`), using RCR BPJDet-S body boxes;
+- first-stage retriever: **CLIP-ReID Subject Set + Global SigLIP2 Text** (`groundingdino_clipreid_set_text`), using RCR BPJDet-S body boxes;
 - verifier: `Qwen/Qwen2.5-VL-7B-Instruct`;
 - Qwen checkpoint/revision is exactly shared with qwen25vl_rewrite_clip.
 
@@ -186,3 +186,8 @@ If retrieve_qwen25vl_rerank becomes very strong, retrieval-plus-verification is 
 
 Stage-2 input mapping and GROUP behavior are described in
 [data/README.md](../../../data/README.md).
+
+The shared SigLIP2 selector is calibrated once on VAL and frozen for TEST.
+The complete adapted row is therefore `CPR Supervision: Val only`; native
+retrieval weights remain frozen. All person methods share the same calibration
+receipt, body candidates and Subject memberships.

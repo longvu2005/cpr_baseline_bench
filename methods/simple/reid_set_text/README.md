@@ -1,10 +1,10 @@
-# groundingdino_clipreid_set_text. CLIP-ReID Subject Set + Global CLIP Text
+# groundingdino_clipreid_set_text. CLIP-ReID Subject Set + Global SigLIP2 Text
 
-groundingdino_clipreid_set_text combines the shared groundingdino_clipreid_set ReID branch with global CLIP text similarity.
+groundingdino_clipreid_set_text combines the shared groundingdino_clipreid_set ReID branch with global SigLIP2 text similarity.
 It selects the fusion weight on RCR val by default.
 
 The shared CPR adapter supplies ordered RCR BPJDet-S body boxes and crops,
-CLIP ViT-B/32 Hungarian anchors with disjoint member expansion, explicitly flagged
+SigLIP2 Base/16-256 Hungarian anchors with disjoint member expansion, explicitly flagged
 full-image fallbacks, and rectangular Partial SetMatch with mean aggregation.
 This is a benchmark adaptation of native representation/scoring. No evaluation
 identities, positive sets or annotation boxes select people.
@@ -22,3 +22,8 @@ installation, validation, dependencies, calibration and optional native smoke te
 
 Shared detection reads RCR's existing `cache/detections/index.pt`.
 See the [benchmark detection setup](../../../docs/baselines.md#detection-and-crop-convention).
+
+The shared SigLIP2 selector is calibrated once on VAL and frozen for TEST.
+The complete adapted row is therefore `CPR Supervision: Val only`; native
+retrieval weights remain frozen. All person methods share the same calibration
+receipt, body candidates and Subject memberships.

@@ -27,14 +27,14 @@ same contract as RCR FAFA and Proposed:
   export, detector source, weights, settings and every split image size are
   checked. Baselines consume the ordered body boxes. The current image bytes
   are hashed into each run's fingerprint.
-- Scene globals: layout, pinned HF model/revision, 224 letterbox, gallery order
+- Scene globals: layout, pinned HF model/revision, 256 letterbox, gallery order
   and index SHA256 are checked. Sixteen images, chosen by the SHA256 of their ID,
   are re-encoded through the shared worker; every cosine must be at least 0.999.
   A different image, crop or preprocessing fails this check.
 
 If an index includes `image_content_sha256`, those digests are also verified.
 `scripts/verify_rcr_cache_provenance.py` is an optional full audit that reruns
-BPJDet-S and optionally the archived scene CLIP on every image. To enable it,
+BPJDet-S and optionally the current scene SigLIP2 on every image. To enable it,
 set `CPR_VERIFY_RCR_CACHES=1` and point `CPR_RCR_REPO` to the current RCR checkout.
 Use `CPR_RCR_PYTHON` if the RCR Proposed environment is outside `.venv-proposed`.
 
@@ -97,8 +97,8 @@ cd /kaggle/working/cpr_baseline_bench
 bash scripts/run_all_kaggle.sh
 ```
 
-The script imports exact val/test manifests, validates images, prepares shared HF
-CLIP, reads the RCR indexes directly, then runs all 29 in dependency order.
+The script imports exact val/test manifests, validates images, prepares shared
+SigLIP2, reads the RCR indexes directly, then runs all 29 in dependency order.
 reid_set_qwen_edit_proxy requires successful groundingdino_clipreid_set and qwen_image_edit_clip in the batch; retrieve_qwen25vl_rerank requires groundingdino_clipreid_set_text. Failure/unavailability
 is recorded and propagates to dependents; remaining methods still run. Exit status
 is nonzero if any method fails or publication artifacts are incomplete. No test
@@ -141,17 +141,17 @@ export CPR_TEST_RCR_LEGACY_REPO=/kaggle/working/rcr-legacy
 ```
 
 Real component checks also
-need Torch/Transformers/OpenAI CLIP, both pinned CLIP assets, a prepared selector
-tokenizer and an RCR checkout. Opt-in missing assets fail rather than becoming a pass:
+need Torch/Transformers, the prepared pinned SigLIP2 snapshot and the current
+RCR checkout. Opt-in missing assets fail rather than becoming a pass:
 
 ```bash
 export CPR_TEST_RCR_REPO=/kaggle/working/rcr
-export CPR_TEST_PRETRAINED_CLIP=1
+export CPR_TEST_PRETRAINED_SIGLIP2=1
 export CPR_TEST_FULL_EVALUATOR=1
 export OMP_NUM_THREADS=2
 export USE_TF=0
 export USE_FLAX=0
-.baseline_venvs/shared_clip/bin/python -m pytest -q -rs
+.baseline_venvs/shared_siglip2/bin/python -m pytest -q -rs
 ```
 
 These component tests use CPU fixture images. They must not be reported as native

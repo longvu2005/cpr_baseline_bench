@@ -95,22 +95,17 @@ def test_calibration_refuses_renamed_copies_of_eval_images(toy_protocol, tmp_pat
 
 
 def test_selector_worker_consumes_the_correct_split_and_writes_verified_cache(toy_protocol,tmp_path,monkeypatch):
-    from types import SimpleNamespace
     import cpr_person.selector_worker as worker
     from conftest import ToySelector
     cfg,gallery,queries,gm,qm,calls,selector=toy_protocol
     p=load_person_context(gallery,queries,gm,qm,"cpu")
     p.localization.path.unlink()
     p.localization.path.with_name(p.localization.path.name+".meta.json").unlink()
-    monkeypatch.setenv("CPR_SCENE_CLIP_PYTHON", __import__("sys").executable)
+    monkeypatch.setenv("CPR_SHARED_ENCODER_PYTHON", __import__("sys").executable)
     monkeypatch.setattr("cpr_baselines.provenance.probe_runtime",lambda _, **kw: {})
     monkeypatch.setattr("cpr_baselines.provenance.runtime_identity",lambda: {})
-    runtime=tmp_path/"fixed-tokenizer";runtime.mkdir()
-    for name,version in cfg["selector"]["tokenizer_packages"].items():
-        monkeypatch.setitem(__import__("sys").modules,name,SimpleNamespace(__file__=str(runtime/(name+".py")),__version__=version))
     monkeypatch.setattr(worker,"protocol_config",lambda:cfg)
-    monkeypatch.setattr(worker,"validate_tokenizer",lambda selector:runtime)
-    monkeypatch.setattr(worker,"ClipSelector",lambda *args:ToySelector())
+    monkeypatch.setattr(worker,"Siglip2Selector",lambda *args:ToySelector())
     def subprocess_run(command,**kwargs):
         assert "-E" in command and "-s" in command
         assert command[command.index("--gallery-manifest")+1]==str(gm)

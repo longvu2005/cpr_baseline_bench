@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Prepare Qwen2.5-VL-7B-Instruct and OpenAI CLIP ViT-B/32 for S7.
+"""Prepare Qwen2.5-VL-7B-Instruct and SigLIP2 Base/16-256 for S7.
 
 All network access belongs here. run.py consumes only repository-local artifacts
 and sets Transformers/Hugging Face offline mode before loading either model.
@@ -20,7 +20,7 @@ ROOT = Path(__file__).resolve().parents[3]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from cpr_baselines.scene_clip import prepare_scene_clip
+from cpr_baselines.scene_encoder import prepare_scene_encoder
 
 DEFAULT_CONFIG = Path(__file__).resolve().parent / "config.yaml"
 
@@ -152,8 +152,8 @@ def main() -> None:
     cfg = load_yaml(config_path)
     print("[1/2] Prepare pinned Qwen2.5-VL-7B-Instruct snapshot", flush=True)
     prepare_qwen(cfg, args.force)
-    print("[2/2] Prepare OpenAI CLIP ViT-B/32", flush=True)
-    prepare_scene_clip(cfg["retriever"], args.force)
+    print("[2/2] Prepare SigLIP2 Base/16-256", flush=True)
+    prepare_scene_encoder(cfg["retriever"], args.force)
     print("[status] S7 inference artifacts are ready", flush=True)
 
 

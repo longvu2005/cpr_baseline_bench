@@ -131,9 +131,9 @@ def run(cfg):
     # The canonical evaluator reads these exact paths. Reject alternate manifests
     # instead of writing scores it would evaluate against different row ordering.
     gm, qm = resolve(cfg["data"]["gallery_manifest"]), resolve(cfg["data"]["query_manifest"])
-    if gm != ROOT / "data/test/gallery.jsonl" or qm != ROOT / "data/test/queries.jsonl":
+    if gm != (ROOT / "data/test/gallery.jsonl").resolve() or qm != (ROOT / "data/test/queries.jsonl").resolve():
         raise ValueError("Use the canonical manifests required by evaluate.py")
-    if resolve(cfg["output"]["dir"]) != ROOT / "runs" / cfg["method"]:
+    if resolve(cfg["output"]["dir"]) != (ROOT / "runs" / cfg["method"]).resolve():
         raise ValueError("Output must be runs/<method>, as required by the evaluator")
     data_fingerprint = manifest_fingerprint(ROOT)
     raw_gallery, raw_queries = load_jsonl(gm), load_jsonl(qm)
@@ -160,11 +160,6 @@ def run(cfg):
     # Existing completed scores are replaced atomically after successful scoring.
     (output / "run.json").unlink(missing_ok=True)
     selection = None
-    if cfg["method"] == "siglip2_compose":
-        from .siglip2_tuning import tune_siglip2
-        selection = tune_siglip2(cfg, marker, device, output)
-        cfg = {**cfg, "composition": {**cfg["composition"], "alpha": selection["image_weight"]}}
-        fingerprint["composition"] = cfg["composition"]
     query_ids = [row["query_id"] for row in raw_queries]
     extra = (run_captions(cfg, gallery, queries, index, person, fingerprint, device, output, query_ids=query_ids)
              if cfg["backend"] in {"caption_to_caption", "structured_caption"}

@@ -12,7 +12,7 @@ from pathlib import Path
 import numpy as np
 
 from cpr_person.cache import ROOT, canonical_hash, sha256_file
-from .scene_protocol import MODEL, REVISION
+from .scene_protocol import MODEL, REVISION, DIM, IMAGE_SIZE
 
 SPOT_CHECK_IMAGES = 16
 SPOT_CHECK_MIN_COSINE = 0.999
@@ -62,16 +62,19 @@ def read_scene_globals(path, gallery, full_gallery_ids_sha256=None):
 
     before = path.stat()
     digest = sha256_file(path)
-    index = torch.load(path, map_location="cpu", weights_only=True, mmap=True)
+    index = torch.load(str(path), map_location="cpu", weights_only=True, mmap=True)
     if (
-        index.get("layout") != "clip-scene-v1"
+        index.get("layout") != "siglip2-roi-scene-v1"
+        or index.get("format_version") not in (4, 5)
         or index.get("image_encoder")
-        != {"model": MODEL, "revision": REVISION, "scene_size": [224, 224]}
-        or index.get("global_dim") != 512
-        or index.get("scene_dim") != 768
-        or tuple(index.get("patch_hw", ())) != (7, 7)
+        != {"model": MODEL, "revision": REVISION, "scene_size": [IMAGE_SIZE, IMAGE_SIZE]}
+        or index.get("global_dim") != DIM
+        or index.get("scene_dim") != DIM
+        or tuple(index.get("raw_patch_hw", ())) != (16, 16)
+        or tuple(index.get("patch_hw", ())) != (8, 8)
+        or tuple(index.get("roi_hw", ())) != (2, 3)
     ):
-        raise ValueError("Expected native RCR HF CLIP B/32 globals")
+        raise ValueError("Expected current RCR SigLIP 2 Base/16-256 globals")
     ids, hashes = index.get("image_ids"), index.get("image_content_sha256")
     if not isinstance(ids, list) or not ids or len(set(ids)) != len(ids):
         raise ValueError("Invalid scene gallery order")
@@ -97,13 +100,17 @@ def read_scene_globals(path, gallery, full_gallery_ids_sha256=None):
     values = index.get("global_features")
     if (
         not isinstance(values, torch.Tensor)
-        or values.dtype != torch.float32
-        or values.shape != (len(ids), 512)
-        or not values.isfinite().all()
-        or (values.norm(dim=-1) < 1e-12).any()
+        or values.dtype not in (torch.float16, torch.float32)
+        or values.shape != (len(ids), DIM)
     ):
         raise ValueError("Invalid native scene globals")
-    result = values[selected].numpy().copy()
+    covered = index.get("available", torch.ones(len(ids), dtype=torch.bool))
+    if (not isinstance(covered, torch.Tensor) or covered.dtype != torch.bool
+            or covered.shape != (len(ids),) or not covered[selected].all()):
+        raise ValueError("RCR scene cache does not cover the complete requested gallery")
+    result = values[selected].float().numpy().copy()
+    if not np.isfinite(result).all() or (np.linalg.norm(result, axis=1) < 1e-12).any():
+        raise ValueError("Invalid native SigLIP 2 scene globals")
     after = path.stat()
     if (before.st_ino, before.st_size, before.st_mtime_ns, before.st_ctime_ns) != (
         after.st_ino,

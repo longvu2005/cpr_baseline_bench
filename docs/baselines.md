@@ -12,16 +12,16 @@ these detection, localization or image aggregation procedures.
 
 | ID / directory | Representation or scoring retained | Shared detection | Shared localization | Partial SetMatch |
 | --- | --- | --- | --- | --- |
-| clip_image `clip_image` | Full-image CLIP | No | No | No |
-| clip_text `clip_text` | Text to full-image CLIP | No | No | No |
+| clip_image `clip_image` | Full-image SigLIP2 | No | No | No |
+| clip_text `clip_text` | Text to full-image SigLIP2 | No | No | No |
 | clip_early_fusion `clip_early_fusion` | Global early fusion | No | No | No |
 | clip_late_fusion `clip_late_fusion` | Global late fusion | No | No | No |
 | groundingdino_clipreid_set `groundingdino_clipreid_set` | Official MSMT17 CLIP-ReID, cosine | Yes | Yes | Yes |
-| groundingdino_clipreid_set_text `groundingdino_clipreid_set_text` | Adapted groundingdino_clipreid_set + global CLIP text, original fusion | Inherited groundingdino_clipreid_set | Inherited groundingdino_clipreid_set | ReID branch |
-| qwen25vl_rewrite_clip `qwen25vl_rewrite_clip` | Text rewriting + full-image CLIP | No | No | No |
-| qwen_image_edit_clip `qwen_image_edit_clip` | Generated full-scene proxy + CLIP | No | No | No |
+| groundingdino_clipreid_set_text `groundingdino_clipreid_set_text` | Adapted groundingdino_clipreid_set + global SigLIP2 text, original fusion | Inherited groundingdino_clipreid_set | Inherited groundingdino_clipreid_set | ReID branch |
+| qwen25vl_rewrite_clip `qwen25vl_rewrite_clip` | Text rewriting + full-image SigLIP2 | No | No | No |
+| qwen_image_edit_clip `qwen_image_edit_clip` | Generated full-scene proxy + SigLIP2 | No | No | No |
 | reid_set_qwen_edit_proxy `reid_set_qwen_edit_proxy` | Adapted groundingdino_clipreid_set + original qwen_image_edit_clip proxy/fusion | Inherited groundingdino_clipreid_set | Inherited groundingdino_clipreid_set | ReID branch |
-| per_person_clip_compose_setmatch `per_person_clip_compose_setmatch` | Native ViT-L/14 image/text composition, cosine | Yes | Yes, B/32 | Yes |
+| per_person_clip_compose_setmatch `per_person_clip_compose_setmatch` | SigLIP2 Base body image/text composition, cosine | Yes | Yes, SigLIP2 | Yes |
 | retrieve_qwen25vl_rerank `retrieve_qwen25vl_rerank` | Full-scene VLM reranking | groundingdino_clipreid_set_text first stage | groundingdino_clipreid_set_text first stage | First stage only |
 | word4per_setmatch `word4per_setmatch` | Official Word4Per Stage-2 pseudo-word composition, cosine | Yes | Yes | Yes |
 | fafa_setmatch `fafa_setmatch` | Official multimodal FAFA, native soft-FDA top-k token mean | Yes | Yes | Yes |
@@ -35,26 +35,40 @@ these detection, localization or image aggregation procedures.
 | imagine_and_seek `imagine_seek` | Full-scene generation, per-query IP-CIR | No | No | No |
 | wiser `wiser` | Native scene retrieval | No | No | No |
 
-## Scene CLIP
+## Shared SigLIP2 encoder
 
-clip_image–clip_late_fusion and the benchmark CLIP branches of groundingdino_clipreid_set_text–reid_set_qwen_edit_proxy and retrieve_qwen25vl_rerank use RCR Proposed's
-frozen Hugging Face `openai/clip-vit-base-patch32`, revision
-`3d74acf9a28c67741b2f4f2ea7635f0aaf6f0268`. Images use stored RGB pixels,
-PIL bicubic black letterbox to 224, then HF normalization without resize/crop.
-Text uses CLIPTokenizerFast with native EOS, right padding and truncation to 77.
-Only native pretrained 512-dimensional globals are used; no learned Proposed
-projection is loaded. Features are L2-normalized before retrieval. clip_text–clip_late_fusion and groundingdino_clipreid_set_text encode the finalized instruction.
-qwen25vl_rewrite_clip embeds the Qwen rewrite and qwen_image_edit_clip embeds the generated proxy. reid_set_qwen_edit_proxy reuses the
-qwen_image_edit_clip scores and retrieve_qwen25vl_rerank reranks the aligned groundingdino_clipreid_set_text shortlist. Published native encoders
-and per_person_clip_compose_setmatch's person-crop ViT-L/14 remain method-specific.
+All benchmark-owned image/text retrieval branches and the shared Subject
+selector use frozen `google/siglip2-base-patch16-256`, revision
+`3f9f96cb90da5dbc758b01813f2f6f1aee24c1ab`. The weight SHA256 is
+`6125cacc01fa93bdc98a0c5101cefcd69b2ed1f8ab4f38d86f4ad5984f5dc863`.
+Images use original stored RGB pixels, float-coordinate PIL body crops when
+needed, aspect-preserving bicubic black letterbox to 256, and the slow HF
+processor with resize disabled. Both towers run frozen in FP32 with deterministic
+kernels under PyTorch 2.6.0 / Transformers 4.57.6, matching RCR Modal pins. Features are the native 768-dimensional `pooler_output`, L2 normalized;
+no Proposed learned projection is loaded.
 
-With `--rcr-scene-cache` (or `CPR_RCR_SCENE_CACHE`), gallery globals are read
-directly from RCR's `cache/scene/index.pt` in split-gallery order; sixteen
-label-free images are re-encoded to confirm the pipeline (cosine >= 0.999).
-Query texts, rewrites and generated images are always encoded by the same worker.
+Text uses the exact current Proposed native pooling policy: fast tokenizer,
+no truncation or added specials, ordered blocks of 63 content tokens followed
+by EOS 1 and zero padding to 64. Raw pooled block vectors are summed with
+weights equal to their content length plus EOS, then normalized. Empty text
+produces zero. Final instructions, Subject descriptions, rewrites and modification
+texts use this same policy; shared branches do not discard instruction tails.
 
-clip_early_fusion and clip_late_fusion select the RCR fusion weight grid on val by the RCR checkpoint score. clip_late_fusion standardizes
-each score branch over the split gallery with the reference image excluded.
+This covers image/text/early/late fusion, `siglip2_compose`, body composition,
+Qwen rewrite/edit retrieval and the semantic/proxy branches of hybrid methods.
+`siglip2_compose` and `clip_early_fusion` now implement the same baseline; they
+are compatibility entrypoints and must be counted once. Published checkpoint
+encoders keep their native preprocessing, dimensions and text limits.
+
+With `--rcr-scene-cache` or `CPR_RCR_SCENE_CACHE`, gallery globals are read
+from current RCR `siglip2-roi-scene-v1` format 4/5 in split order. Every requested
+image must have an available global. Sixteen label-free images are re-encoded
+and must have cosine >= 0.999. Query texts and generated images always use
+the shared worker. CLIP scene caches and previous protocol results are rejected.
+
+Global early/late fusion uses the same 21 alpha values on complete val and
+selects by `(Full-mAP + Macro-Full-mAP)/2`, then freezes for test. Late fusion
+standardizes over the eligible gallery with the reference excluded.
 
 ## Detection and crop convention
 
@@ -86,7 +100,7 @@ same finalized gallery. If needed, build it once in the RCR Proposed environment
 ## Subject localization and GROUP
 
 Only `image_id` and `subjects[].select_text` enter localization. The same
-OpenAI CLIP ViT-B/32 checkpoint and tokenizer pins encode predicted crops and
+SigLIP2 checkpoint, native pooling and pixel policy encode predicted crops and
 selection descriptions. No case, identity labels, annotation boxes, positive
 sets or target image IDs infer membership.
 
@@ -96,7 +110,7 @@ every Subject a distinct anchor, including a fallback anchor when needed.
 Unused real people may join a Subject when both conditions hold:
 
 \[
-S_{s,p} \ge 0.20,\qquad S_{s,p} \ge S_{s,a_s}-0.03.
+S_{s,p} \ge \tau,\qquad S_{s,p} \ge S_{s,a_s}-\delta.
 \]
 
 Each Subject has at most `5` members, including its anchor. Consider extras
@@ -104,11 +118,27 @@ in stable descending similarity order; competing Subjects use highest
 similarity, then Subject order. A predicted person belongs to at most one
 Subject. Fallbacks do not become extra members.
 
-The cap and thresholds are RCR FAFA's fixed values and are kept for parity. In
-val, one of 1,799 queries has a Subject with more than five annotated identities
-(six, GROUP); test has one as well, which is not used for any decision. A
-different cap would have to be chosen on val from the recorded
-`predicted_member_count_histogram` and then applied to every person method.
+The cap remains five for every method. One shared pair of thresholds is selected
+on complete VAL, then frozen in `cpr_person/selector_calibration.json` and
+`protocol.yaml`. The 54 declared trials use 9 thresholds and 6 margins.
+The objective averages query-mean Subject F1 and equal-case mean Subject F1.
+VAL annotated heads are matched one-to-one to predicted body boxes by head
+containment (>= 0.5), with IoU as tie breaker. They evaluate the selector only;
+no head feature, annotation, identity count or case enters inference.
+
+Every person method is therefore reported as `Val only`, including methods
+whose native retrieval model uses no RCR labels. The runner checks the frozen
+parameters, VAL split, image hashes and calibration implementation, and copies
+the receipt next to each completed run. TEST does not select these parameters.
+For a new final release, recalibrate explicitly using only head annotations for
+canonical VAL reference images; update the frozen receipt and shared YAML,
+then rerun dependent methods. Do not select a different policy per method.
+
+```bash
+python -m cpr_person.selector_calibration \
+  --annotations /path/to/val-reference-heads.jsonl \
+  --output /tmp/selector-calibration.json --device cuda
+```
 
 INDIVIDUAL, GROUP, DUAL and RELATIONAL use this same rule. A single Subject
 can yield several components. Each native person encoder processes every
@@ -121,7 +151,7 @@ by native TargetPad remains recorded in `invalid_localization_queries`.
 RCR Proposed's complete `final_change` reanchored to each Subject using the
 exact `subject_conditions()` logic from `src/rcr/proposed/cache/native.py`.
 The imported per-Subject `modify_text` (independently split clauses) is ignored
-by FAFA only. `select_text` continues to select reference crops by CLIP.
+by FAFA only. `select_text` continues to select reference crops by SigLIP2.
 No other method's instruction text or the shared imported manifest is changed.
 This aligns the native FAFA image-text inputs, not Proposed's learned matching,
 so do not expect equivalent end-to-end rankings.
@@ -137,6 +167,7 @@ python methods/simple/reid_set/run.py --text-free-diagnostic
 That diagnostic uses all reference detections, skips the selector, writes to
 `runs/groundingdino_clipreid_set_textfree_diagnostic/`, and is not included in
 the shared-person comparison table.
+
 
 ## Partial SetMatch and unmatched references
 
@@ -210,7 +241,7 @@ membership parameters. Localization also records the projected box array digest.
 Atomic writes and OS locks protect both caches.
 
 Projection and image hashing run on CPU using the supplied index. A matching
-localization cache skips CLIP Subject selection. Native feature caches
+localization cache skips SigLIP2 Subject selection. Native feature caches
 also include their shared detection identity, native checkpoint and relevant
 preprocessing configuration. Ordinary SetMatch parameters and score chunk sizes are excluded from native
 embedding configuration keys. Changes to shared implementation files
@@ -224,8 +255,8 @@ Linux/macOS; OS path separator on Windows):
 export CPR_RCR_DETECTION_CACHE=/kaggle/input/rcr-cache/cache/detections
 export CPR_SHARED_CACHE_ROOT=/kaggle/working/cpr_shared
 export CPR_SHARED_CACHE_READ_ROOTS=/kaggle/input/cpr-shared-person-cache/cache/shared
-# Optional mounted CLIP selector weights, always checksummed:
-export CPR_CLIP_SELECTOR_CHECKPOINT=/absolute/ViT-B-32.pt
+# Optional writable prepared SigLIP2 snapshot, shared by retrieval and selector:
+export CPR_SHARED_ENCODER_CHECKPOINT=/absolute/siglip2-base-patch16-256
 ```
 
 `CPR_REQUIRE_SHARED_CACHE=1` refuses a missing detection or localization cache.
@@ -260,7 +291,7 @@ python run_baseline.py groundingdino_clipreid_set
 ```
 
 The runner requires a completed RCR index for registered person methods and
-prepares the shared CLIP and native method environments separately. It
+prepares the shared SigLIP2 and native method environments separately. It
 runs inference on the imported test split, evaluates it and builds tables. Word4Per still needs the independently
 reproduced Stage-2 artifacts described in
 `checkpoints/word4per/README.word4per.md`.

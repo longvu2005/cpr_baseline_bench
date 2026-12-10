@@ -36,14 +36,14 @@ def test_seven_integrations_and_assets_are_pinned():
         spec = resolve_method(method, methods)
         assert resolve_method(spec.directory.name, methods) == spec
         cfg = config(method)
-        for asset in cfg["assets"].values():
+        for asset in cfg.get("assets", {}).values():
             if asset["kind"] in {"hf", "hf_file", "git"}:
                 assert len(asset["revision"]) == 40 and all(c in '0123456789abcdef' for c in asset["revision"])
         assert cfg["output"]["dir"] == f"runs/{method}"
         assert cfg["data"] == {"gallery_manifest": "data/test/gallery.jsonl", "query_manifest": "data/test/queries.jsonl"}
-        assert cfg["cpr_supervision"] == ("Val only" if method == "siglip2_compose" else "No")
+        assert cfg["cpr_supervision"] == ("Val only" if method in {"siglip2_compose", "structured_caption_retrieval"} else "No")
     assert config("structured_caption_retrieval")["person_protocol"] == "cpr_person/protocol.yaml"
-    assert config("siglip2_compose")["composition"]["alpha_selection"] == "validation_checkpoint_score"
+    assert config("siglip2_compose")["model"]["name"] == "google/siglip2-base-patch16-256"
     assert config("siglip2_compose")["tuning"]["image_weights"] == [i / 20 for i in range(21)]
 def test_model_inputs_cannot_observe_labels(toy_protocol):
     _, gallery, queries, *_ = toy_protocol
@@ -219,7 +219,7 @@ def test_skip_install_preflight_never_installs_packages(monkeypatch):
 
 
 def test_alternate_manifests_cannot_be_mistaken_for_evaluator_inputs(tmp_path):
-    cfg = config('siglip2_compose')
+    cfg = config('gme_qwen2_vl_2b')
     cfg['data']['gallery_manifest'] = str(tmp_path/'different_gallery.jsonl')
     with pytest.raises(ValueError, match='canonical manifests'):
         runner.run(cfg)
@@ -236,29 +236,44 @@ def test_fusion_scene_adapter_evaluates_multiple_positives(toy_protocol, tmp_pat
                 'target_ids': ['identity'], 'full_positive_ids': ['b','c'], 'case': 'GROUP'}]
     write_benchmark_views(tmp_path, gallery, queries)
     g,q,index=common.public_inputs(gallery, queries)
-    cfg=config('siglip2_compose')
+    cfg=config('gme_qwen2_vl_2b')
     monkeypatch.setattr(runner, 'feature_cache', lambda stage, fp, runtime: StageCache(stage, fp, write_root=tmp_path/'cache'))
     class Backend:
         def images(self, images):
             return np.asarray([np.asarray(image).mean(axis=(0,1)) for image in images], np.float32)
         def queries(self, images, texts, reference_features=None):
             return np.array([[0,0,1]], np.float32)
-    out=tmp_path/'runs'/'siglip2_compose';out.mkdir(parents=True)
+    out=tmp_path/'runs'/'gme_qwen2_vl_2b';out.mkdir(parents=True)
     runner.run_scene(cfg,g,q,index,{'images':'same'},'cpu',out,backend_factory=lambda *_:Backend())
     score=np.load(out/'scores.npy')
     assert score.shape == (1,3) and np.isfinite(score).all()
     assert score[0,0] == 0  # Raw reference entry is finite and preserved.
-    atomic_json(out/'run.json',{'result_protocol':evaluate.RESULT_PROTOCOL, 'implementation':{'evaluate.py':sha256_file(ROOT/'evaluate.py')},'method':'siglip2_compose','higher_is_better':True,
+    atomic_json(out/'run.json',{'result_protocol':evaluate.RESULT_PROTOCOL, 'implementation':{'evaluate.py':sha256_file(ROOT/'evaluate.py')},'method':'gme_qwen2_vl_2b','higher_is_better':True,
                               'scores_sha256': sha256_file(out/'scores.npy'),
                               'image_provenance': {'gallery_image_content_sha256': common.image_digest(g)},
                               'data_fingerprint':manifest_fingerprint(tmp_path)})
     for key,value in {'ROOT':tmp_path,'RUNS_DIR':tmp_path/'runs','OUTPUTS_DIR':tmp_path/'outputs'}.items():
         monkeypatch.setattr(evaluate,key,value)
-    monkeypatch.setattr('sys.argv',['evaluate.py','--method','siglip2_compose'])
+    monkeypatch.setattr('sys.argv',['evaluate.py','--method','gme_qwen2_vl_2b'])
     evaluate.main()
-    metrics=json.loads((tmp_path/'outputs/siglip2_compose/metrics.json').read_text())
+    metrics=json.loads((tmp_path/'outputs/gme_qwen2_vl_2b/metrics.json').read_text())
     assert metrics['overall']['Full-mAP'] == 1.0
     assert metrics['overall']['ID-mAP'] == 1.0
     monkeypatch.setattr(build_tables,'ROOT',tmp_path)
     monkeypatch.setattr(build_tables,'OUTPUTS_DIR',tmp_path/'outputs')
     assert len(build_tables.collect_results()) == 1
+
+
+def test_canonical_runner_accepts_a_volume_symlink(tmp_path,monkeypatch,write_benchmark_views):
+    gallery=[{'image_id':'ref','path':'unused.png'}]
+    queries=[{'query_id':'q','image_id':'ref','text':'a person','subjects':[]}]
+    write_benchmark_views(tmp_path,gallery,queries)
+    target=tmp_path/'volume-runs';target.mkdir()
+    (tmp_path/'runs').symlink_to(target,target_is_directory=True)
+    monkeypatch.setattr(runner,'ROOT',tmp_path)
+    monkeypatch.setattr(runner,'resolve',lambda p:(tmp_path/p).resolve())
+    def reached_preparation(_):
+        raise RuntimeError('canonical path validation passed')
+    monkeypatch.setattr(runner,'validate_prepared',reached_preparation)
+    with pytest.raises(RuntimeError,match='canonical path validation passed'):
+        runner.run(config('gme_qwen2_vl_2b'))

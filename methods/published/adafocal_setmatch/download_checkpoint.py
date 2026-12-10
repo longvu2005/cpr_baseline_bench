@@ -155,7 +155,7 @@ def main() -> None:
     cfg = load_yaml(config_path)
     tracker = PhaseTracker("p9_adafocal_prepare", total=3)
 
-    tracker.advance("Check the RCR index and prepare the shared CLIP selector")
+    tracker.advance("Check the RCR index and prepare the shared SigLIP2 selector")
     cmd = [sys.executable, "-m", "cpr_person.prepare"]
     if args.force:
         cmd.append("--force")

@@ -1,7 +1,7 @@
 method: structured_caption_retrieval
 display_name: Structured Caption Retrieval + Partial SetMatch
 group: Simple / Obvious Baselines
-cpr_supervision: 'No'
+cpr_supervision: 'Val only'
 backend: structured_caption
 assets:
   captioner:

@@ -32,12 +32,11 @@ TEXTFREE_DIAGNOSTIC_METHOD = "groundingdino_clipreid_set_textfree_diagnostic"
 IMAGE_BINDINGS = frozenset({"rcr_ids_and_image_sizes", "build_time_sha256"})
 
 
-RCR_CLIP_NAME = "ViT-B/32"
-RCR_CLIP_SHA256 = "40d365715913c9da98579312b702a82c18be219cc2a73407c4526f58eba950af"
-RCR_SCENE_CLIP_METHODS = frozenset({
+SHARED_ENCODER_METHODS = frozenset({
     "clip_image", "clip_text", "clip_early_fusion", "clip_late_fusion",
     "groundingdino_clipreid_set_text", "qwen25vl_rewrite_clip", "qwen_image_edit_clip",
     "reid_set_qwen_edit_proxy", "retrieve_qwen25vl_rerank",
+    "per_person_clip_compose_setmatch", "siglip2_compose",
 })
 
 
@@ -61,7 +60,7 @@ def rcr_detection_source(provenance):
 
 
 def require_aligned_run(run, method):
-    if method in RCR_SCENE_CLIP_METHODS:
+    if method in SHARED_ENCODER_METHODS:
         from cpr_baselines.scene_protocol import require_scene_run
         require_scene_run(run)
     if method in PERSON_METHODS:
@@ -81,7 +80,7 @@ def require_score_artifact(run, path):
 
 
 # Person results use the canonical RCR BPJDet-S body slots.
-RESULT_PROTOCOL = "rcr-final-hfscene-person-v8"
+RESULT_PROTOCOL = "rcr-final-siglip2base-person-v9"
 
 
 def current_implementation(run, root):

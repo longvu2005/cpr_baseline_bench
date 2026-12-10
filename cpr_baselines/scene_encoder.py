@@ -1,4 +1,4 @@
-"""One actual HF pipeline for benchmark-owned scene CLIP branches."""
+"""Shared SigLIP 2 image, text and body-crop encoding for benchmark adapters."""
 
 from __future__ import annotations
 
@@ -28,6 +28,7 @@ from .scene_protocol import (
     checkpoint_path,
     assets,
     MODEL,
+    DIM,
     require_scene_run,
 )
 from .scene_runtime import scene_python
@@ -50,9 +51,9 @@ def scene_identity(checkpoint=None):
     }
 
 
-def verify_scene_clip(checkpoint, name):
+def verify_scene_encoder(checkpoint, name):
     if name != MODEL:
-        raise ValueError("Expected the HF CLIP model from RCR Proposed")
+        raise ValueError("Expected the pinned SigLIP 2 Base encoder from RCR Proposed")
     return scene_identity(checkpoint)["assets_sha256"]
 
 
@@ -73,6 +74,8 @@ class SceneEncoder:
         )
 
     def encode(self, kind, values, batch):
+        if not values:
+            return np.empty((0, DIM), np.float32)
         root = ROOT / "cache/scene_requests"
         root.mkdir(parents=True, exist_ok=True)
         with TemporaryDirectory(dir=root) as temporary:
@@ -112,7 +115,7 @@ class SceneEncoder:
                 check=True,
             )
             result = np.load(output, allow_pickle=False)
-            if result.shape != (len(values), 512) or not np.isfinite(result).all():
+            if result.shape != (len(values), DIM) or not np.isfinite(result).all():
                 raise ValueError("Invalid scene worker features")
             return result
 
@@ -122,17 +125,23 @@ class SceneEncoder:
     def texts(self, texts, batch):
         return self.encode("texts", list(texts), batch)
 
+    def crops(self, paths_and_boxes, batch):
+        return self.encode("crops", [
+            {"path": str(resolve(path)), "box": [float(v) for v in box]}
+            for path, box in paths_and_boxes
+        ], batch)
 
-def load_scene_clip(checkpoint, device):
+
+def load_scene_encoder(checkpoint, device):
     return SceneEncoder(checkpoint, device), None
 
 
-def normalize(values):
+def normalize(values, *, allow_zero=False):
     values = np.asarray(values, np.float32)
     norms = np.linalg.norm(values, axis=-1, keepdims=True)
-    if values.ndim != 2 or not np.isfinite(values).all() or (norms < 1e-12).any():
-        raise ValueError("Expected finite nonzero CLIP global rows")
-    return values / norms
+    if values.ndim != 2 or not np.isfinite(values).all() or (not allow_zero and (norms < 1e-12).any()):
+        raise ValueError("Expected finite SigLIP 2 rows (nonzero for images)")
+    return values / np.maximum(norms, 1e-12)
 
 
 def stage_cache(stage, fingerprint):
@@ -144,13 +153,13 @@ def stage_cache(stage, fingerprint):
     return StageCache(
         stage,
         fingerprint,
-        write_root=os.environ.get("CPR_SCENE_CACHE_ROOT", "cache/scene_clip"),
+        write_root=os.environ.get("CPR_SCENE_CACHE_ROOT", "cache/siglip2"),
         read_roots=roots,
     )
 
 
 def gallery_fingerprint(checkpoint, gallery_manifest, model_name):
-    verify_scene_clip(checkpoint, model_name)
+    verify_scene_encoder(checkpoint, model_name)
     source = scene_index_path()
     return {
         "encoder": scene_identity(checkpoint),
@@ -168,7 +177,7 @@ def gallery_features(model, preprocess, rows, cache, runtime, device, fingerprin
     path = stage.find("gallery.npy")
     if path is not None:
         result = np.load(path, mmap_mode="c", allow_pickle=False)
-        if result.shape == (len(rows), 512) and np.isfinite(result).all():
+        if result.shape == (len(rows), DIM) and np.isfinite(result).all():
             model.sources[fingerprint["gallery_manifest_sha256"]] = {
                 "feature_cache": str(path)
             }
@@ -216,13 +225,14 @@ def encoded_features(model, kind, values, batch):
     path = stage.find("features.npy")
     if path is not None:
         result = np.load(path, allow_pickle=False)
-        if result.shape == (len(values), 512) and np.isfinite(result).all():
+        if result.shape == (len(values), DIM) and np.isfinite(result).all():
             return result, path
     with cache_lock(stage.directory):
         result = normalize(
             model.texts(values, batch)
             if kind == "texts"
-            else model.images(values, batch)
+            else model.images(values, batch),
+            allow_zero=kind == "texts",
         )
         path = stage.directory / "features.npy"
         with atomic_file(path) as handle:
@@ -241,7 +251,7 @@ def image_features(model, paths, batch):
     return encoded_features(model, "images", list(paths), batch)
 
 
-def prepare_scene_clip(cfg, force=False):
+def prepare_scene_encoder(cfg, force=False):
     directory = check_config(cfg)
     command = [
         scene_python(),
@@ -264,4 +274,4 @@ def main(config_path):
     parser.add_argument("--force", action="store_true")
     args = parser.parse_args()
     cfg = yaml.safe_load(resolve(args.config).read_text())
-    prepare_scene_clip(cfg["model"], args.force)
+    prepare_scene_encoder(cfg["model"], args.force)

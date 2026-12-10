@@ -17,11 +17,11 @@ source commit `da764bc3c158dc5286e4b65bfa4c3bbd8cf22296`:
 `the other referenced person (Subject N)`. Only adjacent plural auxiliaries
 (`are`, `were`, `have`) are singularized. **Do not** use the imported
 `subjects[].modify_text`: it splits independent clauses for other baselines.
-`subjects[].select_text` remains exclusively for reference CLIP localization.
+`subjects[].select_text` remains exclusively for reference SigLIP2 localization.
 This change affects only `fafa_setmatch`, not other benchmark methods.
 
 The shared CPR adapter supplies ordered RCR BPJDet-S body boxes and crops,
-CLIP ViT-B/32 Hungarian anchors with disjoint member expansion, explicitly flagged
+SigLIP2 Base/16-256 Hungarian anchors with disjoint member expansion, explicitly flagged
 full-image fallbacks, and rectangular Partial SetMatch with mean aggregation.
 This is a benchmark adaptation of native representation/scoring. No evaluation
 identities, positive sets or annotation boxes select people.
@@ -32,7 +32,7 @@ python run_baseline.py fafa_setmatch --rcr-detection-cache /path/to/rcr/cache/de
 
 Changing FAFA text routing invalidates query features, component scores and
 final rankings. Rerun validation/test inference and evaluation; never relabel
-old `scores.npy` artifacts. The baseline still selects reference people by CLIP
+old `scores.npy` artifacts. The baseline still selects reference people by SigLIP2
 and uses Partial SetMatch, whereas Proposed encodes all reference crops and uses
 learned grounding/matching. Thus native feature parity for identical crops/text
 is expected, but **identical end-to-end rankings are not**.
@@ -46,3 +46,8 @@ installation, validation, dependencies, calibration and optional native smoke te
 
 Shared detection reads RCR's existing `cache/detections/index.pt`.
 See the [benchmark detection setup](../../../docs/baselines.md#detection-and-crop-convention).
+
+The shared SigLIP2 selector is calibrated once on VAL and frozen for TEST.
+The complete adapted row is therefore `CPR Supervision: Val only`; native
+retrieval weights remain frozen. All person methods share the same calibration
+receipt, body candidates and Subject memberships.

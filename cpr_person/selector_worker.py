@@ -1,18 +1,16 @@
-"""Shared CLIP localization worker, isolated from native tokenizer imports."""
+"""Shared SigLIP 2 localization worker, isolated from native method dependencies."""
 from __future__ import annotations
 
 import argparse
 import json
-import sys
 import os
 
 import numpy as np
 
 from .cache import StageCache, read_json, resolve
 from .detection import Detections, protocol_config
-from .localization import (ClipSelector, localize_queries, localization_fingerprint,
+from .localization import (Siglip2Selector, localize_queries, localization_fingerprint,
                            validate_localization)
-from .tokenizer_runtime import validate_tokenizer
 
 
 def main():
@@ -24,14 +22,6 @@ def main():
     if json.loads(os.environ.get("CPR_SELECTOR_RUNTIME", "null")) != runtime_identity():
         raise RuntimeError("Selector runtime differs from its fingerprint")
     cfg=protocol_config()
-    root=validate_tokenizer(cfg["selector"])
-    sys.path.insert(0,str(root))
-    import ftfy
-    import wcwidth
-    for name,module in [("ftfy",ftfy),("wcwidth",wcwidth)]:
-        if (not resolve(module.__file__).is_relative_to(root)
-                or module.__version__!=cfg["selector"]["tokenizer_packages"][name]):
-            raise RuntimeError("CLIP selector imported a native model's tokenizer dependency")
     gallery=[json.loads(line) for line in resolve(args.gallery_manifest).read_text().splitlines() if line.strip()]
     queries=[json.loads(line) for line in resolve(args.query_manifest).read_text().splitlines() if line.strip()]
     detection_path=resolve(args.detections)
@@ -45,7 +35,7 @@ def main():
     cache=StageCache("query_localization",fp,write_root=directory.parents[1])
     if cache.directory!=directory:
         raise ValueError("Selector output directory differs from its immutable inputs")
-    selector=ClipSelector(cfg["selector"],args.device)
+    selector=Siglip2Selector(cfg["selector"],args.device)
     members,stats=localize_queries(queries,gallery,detections,cfg["selector"],selector)
     validate_localization(members,queries,gallery,detections,int(cfg["selector"]["max_members_per_subject"]))
     cache.write_json("members.json",{"members":members,"stats":stats})

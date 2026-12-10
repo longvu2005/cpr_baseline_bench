@@ -39,7 +39,7 @@ def test_all_29_result_writers_emit_actual_execution_identity(method):
             node.module
             for node in tree.body
             if isinstance(node, ast.ImportFrom)
-            and node.module in {"cpr_baselines.runner", "cpr_baselines.global_clip"}
+            and node.module in {"cpr_baselines.runner", "cpr_baselines.global_retrieval"}
             and any(alias.name == "main" for alias in node.names)
         ]
         assert len(providers) == 1
@@ -190,10 +190,10 @@ def test_s9_val_proxy_cache_revalidates_generator_images_and_rcr_globals(
         return (color / np.linalg.norm(color))[None, :], tmp_path / "query.npy"
 
     monkeypatch.setattr(s9, "check_config", lambda _: folder)
-    monkeypatch.setattr(s9, "verify_scene_clip", lambda *_: "a" * 64)
+    monkeypatch.setattr(s9, "verify_scene_encoder", lambda *_: "a" * 64)
     monkeypatch.setattr(s9, "scene_identity", lambda *_: {"assets": "a" * 64})
     monkeypatch.setattr(s8, "scene_identity", lambda *_: {"assets": "a" * 64})
-    monkeypatch.setattr(s9, "load_scene_clip", load_clip)
+    monkeypatch.setattr(s9, "load_scene_encoder", load_clip)
     monkeypatch.setattr(
         s8, "validate_generator_artifacts", lambda _: (folder, marker, {})
     )

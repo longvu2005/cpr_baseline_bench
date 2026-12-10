@@ -24,11 +24,13 @@ def audit_artifacts(root=ROOT, methods=None):
     from cpr_person.cache import canonical_hash, read_json, sha256_file
     from cpr_person.protocol import (
         RESULT_PROTOCOL,
+        PERSON_METHODS,
         current_implementation,
         require_aligned_run,
     )
     from evaluate import evaluate_scores, validate_run_order
     from run_baseline import discover_methods
+    from cpr_baselines.comparison import comparison
 
     methods = discover_methods() if methods is None else methods
     info = verify_manifest(root, "test")
@@ -72,6 +74,8 @@ def audit_artifacts(root=ROOT, methods=None):
                 raise ValueError("evaluated result differs from the latest completed inference")
             if metrics.get("run_metadata_sha256") != canonical_hash(run):
                 raise ValueError("metrics/run receipt differ")
+            if run.get("comparison") != comparison(name):
+                raise ValueError("missing/current backbone, input-view and selector comparison receipt")
             if (
                 run.get("cpr_supervision") == "Val only"
                 and run.get("validation_fingerprint") != val
@@ -123,6 +127,15 @@ def audit_artifacts(root=ROOT, methods=None):
             from cpr_baselines.native_assets import require_current_assets
 
             require_current_assets(run, root)
+            if name in PERSON_METHODS:
+                proof = run.get("shared_selector_calibration")
+                if (not proof or proof.get("selection_split") != "val"
+                        or proof.get("artifact_sha256") != sha256_file(root / proof["artifact"])):
+                    raise ValueError("missing/changed shared selector calibration receipt")
+                selected = read_json(root / proof["artifact"])
+                if (not isinstance(selected, dict) or selected.get("validation_fingerprint") != val
+                        or selected.get("selected") != proof.get("selected")):
+                    raise ValueError("shared selector calibration differs from the recorded VAL policy")
             if name == "instruct_reid_setmatch":
                 match = run.get("setmatch", {})
                 if match.get(
@@ -183,6 +196,8 @@ def audit_artifacts(root=ROOT, methods=None):
     if all(row["artifact_checks_passed"] for row in results):
         try:
             accepted = {row["method_id"] for row in build_tables.collect_results(root=root)}
+            accepted.update(row["method"] for row in results
+                            if comparison(row["method"])["alias_of"] in accepted)
             missing = sorted({row["method"] for row in results} - accepted)
             if missing:
                 blockers.append("missing comparable table rows: " + ", ".join(missing))
@@ -195,6 +210,8 @@ def audit_artifacts(root=ROOT, methods=None):
         and not blockers
         and all(x["artifact_checks_passed"] for x in results),
         "num_methods": len(methods),
+        "num_distinct_methods": len({comparison(method.method_id)["alias_of"] or method.method_id
+                                     for method in methods}),
         "results": results,
         "scope": "validates recorded full-run artifacts; independent native-output fidelity and external pretraining overlap still require evidence",
     }

@@ -4,7 +4,7 @@
 The important distinction is between the official *final task checkpoint* and
 bootstrap/runtime assets.  The final Instruct-ReID checkpoint is resolved from
 the official inference-model Google Drive folder.  BERT, the COCO detector, and
-CLIP selector are prepared only as runtime dependencies.
+SigLIP2 selector are prepared only as runtime dependencies.
 """
 
 from __future__ import annotations
@@ -463,7 +463,7 @@ def main() -> None:
 
     tracker.advance("Prepare shared person protocol assets")
     prepare_shared(args.force)
-    selector_path = resolve_path(protocol_config()["selector"]["checkpoint"])
+    from cpr_person.localization import selector_assets
 
     summary = {
         "source_commit": str(cfg["source"]["commit"]),
@@ -471,7 +471,7 @@ def main() -> None:
         "final_checkpoint_sha256": sha256_file(checkpoint_path),
         "bert_runtime": bert_meta,
         "rcr_detection_index_sha256": sha256_file(rcr_index_path(required=True)),
-        "selector_sha256": sha256_file(selector_path),
+        "selector_assets": selector_assets(protocol_config()["selector"]),
     }
     summary_path = resolve_path(str(cfg["checkpoint"]["prepared_marker"])).with_name(
         "all_runtime_assets.prepared.json"

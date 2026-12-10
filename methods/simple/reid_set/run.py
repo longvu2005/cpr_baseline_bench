@@ -733,7 +733,7 @@ def main():
     parser.add_argument("--preflight-only", action="store_true")
     parser.add_argument("--require-detection-cache", action="store_true")
     parser.add_argument("--text-free-diagnostic", action="store_true",
-                        help="Separate diagnostic: use every reference detection; no CLIP selector/text")
+                        help="Separate diagnostic: use every reference detection; no SigLIP2 selector/text")
     args = parser.parse_args()
     config_path = resolve_path(args.config)
     cfg = load_yaml(config_path)

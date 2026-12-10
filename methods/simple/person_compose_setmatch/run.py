@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""S10: Per-Person CLIP Compose + SetMatch."""
+"""S10: SigLIP 2 body-crop composition + Partial SetMatch."""
 
 from __future__ import annotations
 
@@ -8,12 +8,10 @@ import hashlib
 import importlib.util
 import json
 import math
-import os
 import sys
 from pathlib import Path
 from typing import Any, Sequence
 
-import clip
 import numpy as np
 import torch
 import yaml
@@ -30,11 +28,12 @@ from benchmark_progress import PhaseTracker, progress_bar  # noqa: E402
 from cpr_person.adapter import load_person_context, matching_metadata, manifest_identity
 from cpr_person.cache import feature_config_hash
 from cpr_person.matching import score_feature_sets
-from cpr_person.detection import crop_person, read_rgb
+from cpr_baselines.scene_encoder import load_scene_encoder, scene_identity
+from cpr_baselines.scene_protocol import check_config, DIM
 DEFAULT_CONFIG = Path(__file__).resolve().parent / "config.yaml"
 METHOD_ID = "per_person_clip_compose_setmatch"
-ADAPTER_VERSION = "2026-10-12-shared-person-v1"
-PERSON_FEATURE_SCHEMA = 1
+ADAPTER_VERSION = "siglip2-base-body-compose-v2"
+PERSON_FEATURE_SCHEMA = 2
 ALPHA_SCHEMA = 2
 
 
@@ -143,7 +142,7 @@ def query_gallery_indices(queries: Sequence[dict[str, Any]], gallery_index: dict
     return np.asarray(indices, dtype=np.int64)
 
 
-def person_feature_fingerprint(*, config_path: Path, detection_cache: Path, clip_checkpoint: Path, clip_name: str) -> dict[str, Any]:
+def person_feature_fingerprint(*, config_path: Path, detection_cache: Path, encoder_checkpoint: Path) -> dict[str, Any]:
     return {
         "execution": execution_identity(__file__),
         "schema": PERSON_FEATURE_SCHEMA,
@@ -151,15 +150,16 @@ def person_feature_fingerprint(*, config_path: Path, detection_cache: Path, clip
         "feature_config_sha256": feature_config_hash(config_path),
         "detection_cache_sha256": sha256_file(detection_cache),
         "shared_detection_identity": detection_cache.parent.name,
-        "clip_checkpoint_sha256": sha256_file(clip_checkpoint),
-        "clip_name": clip_name,
+        "shared_encoder": scene_identity(encoder_checkpoint),
     }
 
 
 def load_cached_person_features(cache_path: Path, expected_meta: dict[str, Any], expected_shape: tuple[int, int]) -> np.ndarray | None:
     if not cache_path.is_file() or not meta_path(cache_path).is_file():
         return None
-    if read_json(meta_path(cache_path)) != expected_meta:
+    marker = read_json(meta_path(cache_path))
+    if (not marker or marker.get("fingerprint") != expected_meta
+            or marker.get("sha256") != sha256_file(cache_path)):
         print(f"Ignoring stale person-feature cache: {rel(cache_path)}", flush=True)
         return None
     try:
@@ -170,7 +170,7 @@ def load_cached_person_features(cache_path: Path, expected_meta: dict[str, Any],
     if features.shape != expected_shape:
         print(f"Ignoring incompatible person-feature cache {rel(cache_path)}: shape={features.shape}, expected={expected_shape}", flush=True)
         return None
-    if features.dtype.kind != "f":
+    if features.dtype.kind != "f" or not np.isfinite(features).all():
         print(f"Ignoring non-floating person-feature cache: {rel(cache_path)}", flush=True)
         return None
     print(f"Using person-feature cache: {rel(cache_path)}", flush=True)
@@ -187,74 +187,20 @@ def image_path(row: dict[str, Any], index: int) -> Path:
     return path
 
 
-@torch.no_grad()
-def compute_person_features(*, gallery: Sequence[dict[str, Any]], offsets: np.ndarray, boxes: np.ndarray, model, preprocess, cache_path: Path, cache_meta: dict[str, Any], batch_size: int, device: torch.device, np_dtype: np.dtype) -> np.ndarray:
-    total_persons = int(offsets[-1])
-    feature_dim = int(model.text_projection.shape[1])
+def compute_person_features(*, gallery, offsets, boxes, model, preprocess, cache_path,
+                            cache_meta, batch_size, device, np_dtype):
+    # One worker streams the original float-coordinate PIL crops in index order.
+    inputs = [(image_path(row, gi), box) for gi, row in enumerate(gallery)
+              for box in boxes[int(offsets[gi]):int(offsets[gi + 1])]]
+    features = model.crops(inputs, batch_size)
+    if features.shape != (int(offsets[-1]), DIM) or not np.isfinite(features).all():
+        raise ValueError("Invalid SigLIP 2 body features")
+    from cpr_person.cache import atomic_file
     cache_path.parent.mkdir(parents=True, exist_ok=True)
-    temp = cache_path.with_name(cache_path.name + ".part")
-    temp.unlink(missing_ok=True)
-
-    if total_persons == 0:
-        with temp.open("wb") as handle:
-            np.save(handle, np.empty((0, feature_dim), dtype=np_dtype))
-        os.replace(temp, cache_path)
-        write_json(meta_path(cache_path), cache_meta)
-        return np.load(cache_path, mmap_mode="r", allow_pickle=False)
-
-    mmap = np.lib.format.open_memmap(temp, mode="w+", dtype=np_dtype, shape=(total_persons, feature_dim))
-    pending: list[torch.Tensor] = []
-    write_cursor = 0
-
-    def flush_batch() -> None:
-        nonlocal pending, write_cursor
-        if not pending:
-            return
-        batch = torch.stack(pending, dim=0).to(device, non_blocking=True)
-        feat = model.encode_image(batch).float()
-        feat /= feat.norm(dim=1, keepdim=True).clamp_min(1e-12)
-        count = feat.shape[0]
-        mmap[write_cursor : write_cursor + count] = feat.cpu().numpy().astype(np_dtype, copy=False)
-        write_cursor += count
-        pending = []
-
-    try:
-        for gi, row in enumerate(progress_bar(gallery, desc="Encode detected persons with CLIP", total=len(gallery), unit="image")):
-            start, end = int(offsets[gi]), int(offsets[gi + 1])
-            if end <= start:
-                continue
-            path = image_path(row, gi)
-            image = read_rgb(path)
-            for box in boxes[start:end]:
-                pending.append(preprocess(crop_person(image, box)))
-                if len(pending) >= batch_size:
-                    flush_batch()
-        flush_batch()
-        if write_cursor != total_persons:
-            raise RuntimeError(f"Encoded {write_cursor} persons, expected {total_persons}")
-        mmap.flush()
-        mmap = None
-        os.replace(temp, cache_path)
-        write_json(meta_path(cache_path), cache_meta)
-    except Exception:
-        try:
-            mmap = None
-        except Exception:
-            pass
-        temp.unlink(missing_ok=True)
-        raise
+    with atomic_file(cache_path) as handle:
+        np.save(handle, features.astype(np_dtype), allow_pickle=False)
+    write_json(meta_path(cache_path), {"fingerprint": cache_meta, "sha256": sha256_file(cache_path)})
     return np.load(cache_path, mmap_mode="r", allow_pickle=False)
-
-
-@torch.no_grad()
-def clip_text_features(model, texts: list[str], batch_size: int, device: torch.device) -> np.ndarray:
-    chunks: list[np.ndarray] = []
-    for start in range(0, len(texts), batch_size):
-        tokens = clip.tokenize(texts[start : start + batch_size], truncate=True).to(device)
-        feat = model.encode_text(tokens).float()
-        feat /= feat.norm(dim=1, keepdim=True).clamp_min(1e-12)
-        chunks.append(feat.cpu().numpy())
-    return np.concatenate(chunks, axis=0).astype(np.float32, copy=False)
 
 
 def query_compose_text(query: dict[str, Any], subject: dict[str, Any]) -> str:
@@ -276,27 +222,24 @@ def query_compose_text(query: dict[str, Any], subject: dict[str, Any]) -> str:
 
 def prepare_query_data(*, queries, query_indices, person_features, offsets, model, device,
                        text_batch_size, person, preprocess):
-    prepared, full_features = [], {}
-    with torch.no_grad():
-        for qi, query in enumerate(queries):
-            gi = int(query_indices[qi])
-            selected, texts = [], []
-            for si, member in person.localization.flat(qi):
-                ref = member["global_person_index"]
-                if ref is None:
-                    if gi not in full_features:
-                        image = read_rgb(image_path(person.gallery[gi], gi))
-                        feature = model.encode_image(preprocess(image).unsqueeze(0).to(device)).float()
-                        feature /= feature.norm(dim=-1, keepdim=True).clamp_min(1e-12)
-                        full_features[gi] = feature[0].cpu().numpy()
-                    selected.append(full_features[gi])
-                else:
-                    selected.append(np.asarray(person_features[ref], dtype=np.float32))
-                texts.append(query_compose_text(query, query["subjects"][si]))
-            composed_text = clip_text_features(model, texts, text_batch_size, device)
-            prepared.append({"valid": True, "count": len(selected),
-                             "selected_query_features": np.stack(selected).astype(np.float32),
-                             "compose_text_features": composed_text.astype(np.float32)})
+    flat = [person.localization.flat(qi) for qi in range(len(queries))]
+    texts = [query_compose_text(q, q["subjects"][si])
+             for q, members in zip(queries, flat, strict=True) for si, _ in members]
+    text_features = model.texts(texts, text_batch_size)
+    missing = sorted({int(query_indices[qi]) for qi, members in enumerate(flat)
+                      if any(m["global_person_index"] is None for _, m in members)})
+    full_features = dict(zip(missing, model.images(
+        [image_path(person.gallery[gi], gi) for gi in missing], 32), strict=True)) if missing else {}
+    prepared, cursor = [], 0
+    for qi, members in enumerate(flat):
+        selected = [full_features[int(query_indices[qi])] if m["global_person_index"] is None
+                    else np.asarray(person_features[m["global_person_index"]], dtype=np.float32)
+                    for _, m in members]
+        count = len(selected)
+        prepared.append({"valid": True, "count": count,
+                         "selected_query_features": np.stack(selected).astype(np.float32),
+                         "compose_text_features": text_features[cursor:cursor + count]})
+        cursor += count
     return prepared
 
 
@@ -440,48 +383,41 @@ def main() -> None:
             val_person = load_person_context(val_gallery, val_queries, val_gallery_manifest, val_query_manifest, device)
             val_det_cache, val_offsets, val_boxes = val_person.detections.path, val_person.detections.offsets, val_person.detections.boxes
 
-    with tracker.phase("Load CLIP ViT-L/14"):
+    with tracker.phase("Load the shared SigLIP 2 Base encoder"):
         device = device_from(str(cfg["runtime"]["device"]))
-        checkpoint = resolve_path(str(cfg["clip"]["checkpoint"]))
-        if not checkpoint.is_file():
-            raise FileNotFoundError(f"Missing CLIP checkpoint: {rel(checkpoint)}")
-        if sha256_file(checkpoint) != str(cfg["clip"]["checkpoint_sha256"]):
-            raise RuntimeError("CLIP checkpoint checksum mismatch")
-        model, preprocess = clip.load(str(checkpoint), device=device, jit=False)
-        model.eval()
-        if device.type != "cuda":
-            model.float()
-        feature_dim = int(model.text_projection.shape[1])
+        checkpoint = check_config(cfg["encoder"])
+        model, preprocess = load_scene_encoder(checkpoint, device)
+        feature_dim = DIM
         dtype_name = str(cfg["runtime"]["feature_cache_dtype"])
         if dtype_name not in {"float16", "float32"}:
             raise ValueError("feature_cache_dtype must be float16 or float32")
         np_dtype = np.float16 if dtype_name == "float16" else np.float32
 
-    with tracker.phase("Prepare CLIP person-feature caches"):
+    with tracker.phase("Prepare SigLIP 2 body-feature caches"):
         main_feature_cache = resolve_path(str(cfg["cache"]["main"]["person_features"]))
-        main_feature_meta = person_feature_fingerprint(config_path=config_path, detection_cache=main_det_cache, clip_checkpoint=checkpoint, clip_name=str(cfg["clip"]["name"]))
+        main_feature_meta = person_feature_fingerprint(config_path=config_path, detection_cache=main_det_cache, encoder_checkpoint=checkpoint)
         main_expected_shape = (int(main_offsets[-1]), feature_dim)
         main_person_features = load_cached_person_features(main_feature_cache, main_feature_meta, main_expected_shape)
         if main_person_features is None:
-            main_person_features = compute_person_features(gallery=main_gallery, offsets=main_offsets, boxes=main_boxes, model=model, preprocess=preprocess, cache_path=main_feature_cache, cache_meta=main_feature_meta, batch_size=int(cfg["runtime"]["clip_image_batch_size"]), device=device, np_dtype=np_dtype)
+            main_person_features = compute_person_features(gallery=main_gallery, offsets=main_offsets, boxes=main_boxes, model=model, preprocess=preprocess, cache_path=main_feature_cache, cache_meta=main_feature_meta, batch_size=int(cfg["runtime"]["image_batch_size"]), device=device, np_dtype=np_dtype)
 
         val_person_features = None
         if alpha_mode == "validation":
             val_feature_cache = resolve_path(str(cfg["cache"]["validation"]["person_features"]))
-            val_feature_meta = person_feature_fingerprint(config_path=config_path, detection_cache=val_det_cache, clip_checkpoint=checkpoint, clip_name=str(cfg["clip"]["name"]))
+            val_feature_meta = person_feature_fingerprint(config_path=config_path, detection_cache=val_det_cache, encoder_checkpoint=checkpoint)
             val_expected_shape = (int(val_offsets[-1]), feature_dim)
             val_person_features = load_cached_person_features(val_feature_cache, val_feature_meta, val_expected_shape)
             if val_person_features is None:
-                val_person_features = compute_person_features(gallery=val_gallery, offsets=val_offsets, boxes=val_boxes, model=model, preprocess=preprocess, cache_path=val_feature_cache, cache_meta=val_feature_meta, batch_size=int(cfg["runtime"]["clip_image_batch_size"]), device=device, np_dtype=np_dtype)
+                val_person_features = compute_person_features(gallery=val_gallery, offsets=val_offsets, boxes=val_boxes, model=model, preprocess=preprocess, cache_path=val_feature_cache, cache_meta=val_feature_meta, batch_size=int(cfg["runtime"]["image_batch_size"]), device=device, np_dtype=np_dtype)
 
     with tracker.phase("Prepare query-localized person compositions"):
         main_query_indices = query_gallery_indices(main_queries, build_gallery_index(main_gallery))
-        main_prepared_queries = prepare_query_data(queries=main_queries, query_indices=main_query_indices, person_features=main_person_features, offsets=main_offsets, model=model, device=device, text_batch_size=int(cfg["runtime"]["clip_text_batch_size"]), person=main_person, preprocess=preprocess)
+        main_prepared_queries = prepare_query_data(queries=main_queries, query_indices=main_query_indices, person_features=main_person_features, offsets=main_offsets, model=model, device=device, text_batch_size=int(cfg["runtime"]["text_batch_size"]), person=main_person, preprocess=preprocess)
 
         val_prepared_queries = None
         if alpha_mode == "validation":
             val_query_indices = query_gallery_indices(val_queries, build_gallery_index(val_gallery))
-            val_prepared_queries = prepare_query_data(queries=val_queries, query_indices=val_query_indices, person_features=val_person_features, offsets=val_offsets, model=model, device=device, text_batch_size=int(cfg["runtime"]["clip_text_batch_size"]), person=val_person, preprocess=preprocess)
+            val_prepared_queries = prepare_query_data(queries=val_queries, query_indices=val_query_indices, person_features=val_person_features, offsets=val_offsets, model=model, device=device, text_batch_size=int(cfg["runtime"]["text_batch_size"]), person=val_person, preprocess=preprocess)
 
     with tracker.phase("Resolve composition alpha"):
         if alpha_mode == "validation":
@@ -517,8 +453,9 @@ def main() -> None:
             "composition_formula": cfg["composition"]["formula"],
             "alpha_selection": rel(resolve_path(str(selection_cfg["result"]))) if alpha_mode == "validation" else None,
             "alpha_selection_details": alpha_payload,
-            "shared_protocol": str(cfg["shared_protocol"]["method"]),
-            "clip": cfg["clip"],
+            "shared_encoder": model.identity,
+            "shared_encoder_sha256": model.identity["assets_sha256"],
+            "scene_sources": model.sources,
             "config": rel(config_path),
             "num_queries": len(main_queries),
             "num_gallery": len(main_gallery),

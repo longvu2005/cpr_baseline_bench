@@ -1,9 +1,9 @@
-# per_person_clip_compose_setmatch. Per-Person CLIP Compose + Partial SetMatch
+# per_person_clip_compose_setmatch. SigLIP2 Base Body Compose + Partial SetMatch
 
-Composition remains normalized `alpha * crop_image + (1-alpha) * modification_text` using native CLIP ViT-L/14. Subject localization now uses the common ViT-B/32 selector, and all group members receive their Subject modification. Alpha is selected on RCR val by default.
+Composition remains normalized `alpha * crop_image + (1-alpha) * modification_text` using the shared frozen SigLIP2 Base/16-256 native image/text features. Subject localization uses the same checkpoint and preprocessing, and all group members receive their Subject modification. Alpha is selected on RCR val by default.
 
 The shared CPR adapter supplies ordered RCR BPJDet-S body boxes and crops,
-CLIP ViT-B/32 Hungarian anchors with disjoint member expansion, explicitly flagged
+SigLIP2 Base/16-256 Hungarian anchors with disjoint member expansion, explicitly flagged
 full-image fallbacks, and rectangular Partial SetMatch with mean aggregation.
 This is a benchmark adaptation of native representation/scoring. No evaluation
 identities, positive sets or annotation boxes select people.
@@ -21,3 +21,8 @@ installation, validation, dependencies, calibration and optional native smoke te
 
 Shared detection reads RCR's existing `cache/detections/index.pt`.
 See the [benchmark detection setup](../../../docs/baselines.md#detection-and-crop-convention).
+
+The shared SigLIP2 selector is calibrated once on VAL and frozen for TEST.
+The complete adapted row is therefore `CPR Supervision: Val only`; native
+retrieval weights remain frozen. All person methods share the same calibration
+receipt, body candidates and Subject memberships.

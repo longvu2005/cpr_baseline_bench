@@ -6,7 +6,7 @@ Final score:
 
 The ReID-Set branch is exactly the S5 adapter (same RCR BPJDet-S body boxes,
 CLIP-ReID MSMT17 embeddings, shared Subject localization and Partial SetMatch).
-The semantic branch is global OpenAI CLIP ViT-B/32 text-to-gallery similarity.
+The semantic branch is global SigLIP2 Base/16-256 text-to-gallery similarity.
 By default alpha is fixed, so the baseline is label-free and runnable from a
 clean benchmark checkout. An optional validation mode can select alpha by
 The RCR checkpoint score on a genuinely separate validation manifest. Test/evaluation positive
@@ -38,9 +38,9 @@ from cpr_person.validation import verify_tuning_manifests
 from benchmark_data import manifest_image_digest
 from benchmark_progress import PhaseTracker, progress_bar  # noqa: E402
 
-from cpr_baselines.scene_clip import gallery_features, gallery_fingerprint as clip_gallery_fingerprint
+from cpr_baselines.scene_encoder import gallery_features, gallery_fingerprint as clip_gallery_fingerprint
 from cpr_baselines.scene_protocol import check_config
-from cpr_baselines.scene_clip import load_scene_clip, verify_scene_clip, scene_identity, text_features as hf_text_features
+from cpr_baselines.scene_encoder import load_scene_encoder, verify_scene_encoder, scene_identity, text_features as hf_text_features
 from cpr_person.adapter import matching_metadata, manifest_identity
 DEFAULT_CONFIG = Path(__file__).resolve().parent / "config.yaml"
 METHOD_ID = "groundingdino_clipreid_set_text"
@@ -183,7 +183,7 @@ def clip_score_fingerprint(
         "adapter_version": ADAPTER_VERSION,
         "model": str(cfg["clip_text"]["name"]),
         "text_field": str(cfg["clip_text"]["text_field"]),
-        "scene_clip": scene_identity(checkpoint),
+        "shared_encoder": scene_identity(checkpoint),
         "gallery_fingerprint": clip_gallery_fingerprint(checkpoint, gallery_manifest, cfg["clip_text"]["name"]),
         "gallery_manifest_sha256": sha256_file(gallery_manifest),
         "gallery_image_content_sha256": manifest_image_digest(ROOT, gallery_manifest),
@@ -297,7 +297,7 @@ def alpha_fingerprint(
         "s5_config_sha256": sha256_file(s5_cfg_path),
         "validation_gallery_sha256": sha256_file(val_gallery),
         "validation_queries_sha256": sha256_file(val_queries),
-        "scene_clip": scene_identity(clip_checkpoint),
+        "shared_encoder": scene_identity(clip_checkpoint),
         "validation_reid_scores_sha256": sha256_file(
             resolve_path(str(cfg["cache"]["validation"]["reid_set_scores"]))
         ),
@@ -468,10 +468,10 @@ def main() -> None:
         clip_checkpoint = check_config(cfg["clip_text"])
         if not clip_checkpoint.is_dir():
             raise FileNotFoundError(
-                f"Missing CLIP ViT-B/32 checkpoint: {rel(clip_checkpoint)}. "
+                f"Missing SigLIP2 Base/16-256 checkpoint: {rel(clip_checkpoint)}. "
                 "Run this baseline through run_baseline.py."
             )
-        actual_sha = verify_scene_clip(clip_checkpoint, cfg["clip_text"]["name"])
+        actual_sha = verify_scene_encoder(clip_checkpoint, cfg["clip_text"]["name"])
         output_dir = resolve_path(str(cfg["output"]["dir"]))
         output_dir.mkdir(parents=True, exist_ok=True)
         validation_status = "separate" if alpha_mode == "validation" else "not-required"
@@ -523,8 +523,8 @@ def main() -> None:
         )
         tracker.log(f"main_s5_cache={main_s5_stats}")
 
-    with tracker.phase("Load frozen HF CLIP ViT-B/32"):
-        model, preprocess = load_scene_clip(clip_checkpoint, device)
+    with tracker.phase("Load frozen SigLIP2 Base/16-256"):
+        model, preprocess = load_scene_encoder(clip_checkpoint, device)
 
     with tracker.phase("Prepare validation CLIP text branch"):
         if alpha_mode == "validation":
@@ -642,8 +642,8 @@ def main() -> None:
     with tracker.phase("Write reproducibility metadata"):
         run = {
             "execution": execution_identity(__file__),
-            "scene_clip_sha256": actual_sha,
-            "scene_clip": scene_identity(clip_checkpoint),
+            "shared_encoder_sha256": actual_sha,
+            "shared_encoder": scene_identity(clip_checkpoint),
             "shared_person_protocol": main_s5_stats["shared_person_protocol"],
             "setmatch": matching_metadata(s5_cfg, score_space="cosine"),
             "method": METHOD_ID,
@@ -665,7 +665,7 @@ def main() -> None:
                 "clip_text": {
                     "model": str(cfg["clip_text"]["name"]),
                     "checkpoint": rel(clip_checkpoint),
-                    "scene_clip": scene_identity(clip_checkpoint),
+                    "shared_encoder": scene_identity(clip_checkpoint),
                     "text_field": str(cfg["clip_text"]["text_field"]),
                     "gallery_representation": "global full-scene CLIP image embedding",
                 },

@@ -1,9 +1,9 @@
-# qwen_image_edit_clip. Qwen-Image-Edit-2509 + CLIP ViT-B/32
+# qwen_image_edit_clip. Qwen-Image-Edit-2509 + SigLIP2 Base/16-256
 
 ## Purpose
 
 qwen_image_edit_clip tests direct **pixel-space composition** instead of text-space or embedding-space composition.
-A frozen generative image editor transforms the canonical query/reference scene into one synthetic target image according to the canonical modification text. That synthetic image is then used as the image query for CLIP retrieval.
+A frozen generative image editor transforms the canonical query/reference scene into one synthetic target image according to the canonical modification text. That synthetic image is then used as the image query for SigLIP2 retrieval.
 
 The pipeline is:
 
@@ -14,7 +14,7 @@ full query/reference scene + canonical modification/query text
                     ↓
           one synthetic target/query image
                     ↓
-             frozen HF CLIP ViT-B/32
+             frozen SigLIP2 Base/16-256
                     ↓
             global gallery retrieval
 ```
@@ -42,19 +42,19 @@ checkpoints/qwen/Qwen-Image-Edit-2509/
 
 ### Retriever
 
-- model: frozen HF CLIP ViT-B/32;
-- checkpoint: pinned `openai/clip-vit-base-patch32` snapshot;
-- query representation: CLIP image embedding of the synthetic edited image;
-- gallery representation: CLIP image embedding of the complete canonical scene;
+- model: frozen SigLIP2 Base/16-256;
+- checkpoint: pinned `google/siglip2-base-patch16-256` snapshot;
+- query representation: SigLIP2 image embedding of the synthetic edited image;
+- gallery representation: SigLIP2 image embedding of the complete canonical scene;
 - score: cosine similarity between L2-normalized embeddings.
 
-The gallery cache is shared with all benchmark-owned HF CLIP branches. It binds
+The gallery cache is shared with all benchmark-owned SigLIP2 branches. It binds
 image bytes, model assets, runtime and preprocessing. Verified raw globals from
 RCR `cache/scene/index.pt` are reused when supplied. New/generated images use
 the same stored-RGB bicubic black letterbox and HF normalization pipeline:
 
 ```text
-cache/scene_clip/gallery/<fingerprint>/gallery.npy
+cache/siglip2/gallery/<fingerprint>/gallery.npy
 ```
 
 so a valid cache can be reused across methods.
@@ -146,7 +146,7 @@ The cache fingerprint covers:
 
 If any of these change, the cache is rejected and the edited images are regenerated.
 
-CLIP embeddings of those edited images are cached separately at:
+SigLIP2 embeddings of those edited images are cached separately at:
 
 ```text
 runs/qwen_image_edit_clip/cache/edited_query_features.npy
@@ -164,7 +164,7 @@ There is no CPR training, validation tuning, checkpoint selection by benchmark s
 
 qwen_image_edit_clip has no explicit SetMatch or case-specific module:
 
-- **INDIVIDUAL:** edit the full query scene into the desired target scene, then retrieve with CLIP image-to-image similarity.
+- **INDIVIDUAL:** edit the full query scene into the desired target scene, then retrieve with SigLIP2 image-to-image similarity.
 - **DUAL:** the same prompt asks the editor to keep all required people present when the modification requires them.
 - **RELATIONAL:** the same prompt asks the editor to preserve or update relations in the scene when the modification requires them.
 
@@ -188,7 +188,7 @@ The normal root runner installs requirements first, then `download_checkpoint.py
 
 1. downloads the Qwen image-edit snapshot;
 2. inventories the files and writes the prepared marker;
-3. prepares and checksums the pinned HF CLIP ViT-B/32 snapshot.
+3. prepares and checksums the pinned SigLIP2 Base/16-256 snapshot.
 
 No model or tokenizer is silently downloaded in `run.py`.
 
@@ -206,7 +206,7 @@ The root runner performs:
 requirements
 → checkpoint preparation
 → synthetic image generation / cache
-→ CLIP retrieval
+→ SigLIP2 retrieval
 → official evaluate.py
 → build_tables.py
 ```
@@ -217,7 +217,7 @@ qwen_image_edit_clip asks a different question from groundingdino_clipreid_set/g
 
 ```text
 Can a strong frozen image editor directly compose the target image in pixel space well enough
-that ordinary CLIP image retrieval becomes sufficient?
+that ordinary SigLIP2 image retrieval becomes sufficient?
 ```
 
 If qwen_image_edit_clip performs strongly, this supports the view that generic image-editing composition can already capture much of CPR. If it performs weakly or fails visibly through identity drift, missing people, or wrong relations, that supports the need for explicit person-aware retrieval and structured composition rather than pure generative editing.

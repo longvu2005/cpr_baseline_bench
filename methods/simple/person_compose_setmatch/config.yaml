@@ -1,15 +1,11 @@
 method: per_person_clip_compose_setmatch
-display_name: Per-Person CLIP Compose + Partial SetMatch
+display_name: SigLIP2 Base Body Compose + Partial SetMatch
 group: Simple / Obvious Baselines
 cpr_supervision: 'Val only'
-shared_protocol:
-  method: groundingdino_clipreid_set
-  method_dir: methods/simple/reid_set
-  config: methods/simple/reid_set/config.yaml
-clip:
-  name: ViT-L/14
-  checkpoint: checkpoints/clip/ViT-L-14.pt
-  checkpoint_sha256: b8cca3fd41ae0c99ba7e8951adf17d267cdb84cd88be6f7c2e0eca1737a03836
+encoder:
+  name: google/siglip2-base-patch16-256
+  revision: 3f9f96cb90da5dbc758b01813f2f6f1aee24c1ab
+  checkpoint: checkpoints/siglip2/base-patch16-256
 composition:
   formula: normalize(alpha * target_crop_image + (1 - alpha) * modification_text)
   alpha_selection:
@@ -50,17 +46,7 @@ localization:
   detector:
     protocol: cpr_person/protocol.yaml
   query_selector:
-    backend: openai_clip
-    model: ViT-B/32
-    source_commit: a1d071733d7111c9c014f024669f959182114e33
-    checkpoint: checkpoints/clip/ViT-B-32.pt
-    checkpoint_sha256: 40d365715913c9da98579312b702a82c18be219cc2a73407c4526f58eba950af
-    checkpoint_url: https://openaipublic.azureedge.net/clip/models/40d365715913c9da98579312b702a82c18be219cc2a73407c4526f58eba950af/ViT-B-32.pt
-    membership_threshold: 0.2
-    membership_margin: 0.03
-    max_members_per_subject: 5
-    tokenize_truncate: true
-    assignment: hungarian_anchors_then_disjoint_expansion
+    protocol: cpr_person/protocol.yaml
 setmatch:
   pairwise_score: cosine_similarity
   assignment: hungarian_max_sum
@@ -70,8 +56,8 @@ setmatch:
   unmatched_score_source: analytic_lower_bound_of_normalized_cosine_or_token_cosine
 runtime:
   device: cuda
-  clip_image_batch_size: 128
-  clip_text_batch_size: 256
+  image_batch_size: 32
+  text_batch_size: 48
   num_workers: 4
   feature_cache_dtype: float16
   score_feature_chunk_size: 65536

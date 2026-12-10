@@ -21,6 +21,8 @@ def persist_evidence(run, directory, root):
             shutil.copyfile(source, destination)
         record[source_key] = str(destination.relative_to(root))
 
+    if run.get("shared_selector_calibration"):
+        copy(run["shared_selector_calibration"], "shared_selector_calibration.json")
     if run["method"] == "instruct_reid_setmatch":
         proof = run["setmatch"].get("calibration_provenance")
         if not proof:

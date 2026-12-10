@@ -52,7 +52,7 @@ def toy_protocol(tmp_path,monkeypatch):
     checkpoint = tmp_path / "selector.pt"
     checkpoint.write_bytes(b"test selector checkpoint")
     cfg["selector"]["checkpoint"] = str(checkpoint)
-    cfg["selector"]["checkpoint_sha256"] = sha256_file(checkpoint)
+    monkeypatch.setattr("cpr_person.localization.selector_assets", lambda cfg: {"assets_sha256": sha256_file(Path(cfg["checkpoint"]))})
     a=Image.new("RGB",(40,30),"red");a.paste(Image.new("RGB",(20,30),(0,255,0)),(20,0))
     a.save(tmp_path/"a.png");Image.new("RGB",(40,30),"blue").save(tmp_path/"b.png")
     gallery=[{"image_id":"a","path":str(tmp_path/"a.png"),"person_ids":["oracle"]},

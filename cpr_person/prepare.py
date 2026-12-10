@@ -1,26 +1,16 @@
-"""Check the external RCR index and prepare the shared CLIP selector."""
+"""Check the external RCR index and prepare the shared SigLIP 2 snapshot."""
 from __future__ import annotations
 
 import argparse
-from .cache import cache_lock, resolve
 from .rcr_cache import rcr_index_path
 from .detection import protocol_config
 
 
 def prepare(force=False):
-    from .clip_model import prepare_openai_clip
-    from .tokenizer_runtime import prepare_tokenizer, validate_tokenizer
+    from cpr_baselines.scene_encoder import prepare_scene_encoder
     rcr_index_path(required=True)
     s = protocol_config()["selector"]
-    prepare_openai_clip(s["model"], s["checkpoint"], force)
-    try:
-        if not force:
-            validate_tokenizer(s)
-            return
-    except RuntimeError:
-        pass
-    with cache_lock(resolve(s["tokenizer_runtime_dir"]).with_name(".selector-tokenizer")):
-        prepare_tokenizer(s, force)
+    prepare_scene_encoder({"name": s["model"], "revision": s["revision"], "checkpoint": s["checkpoint"]}, force)
 
 
 def main():

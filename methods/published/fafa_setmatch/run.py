@@ -1072,7 +1072,7 @@ def main() -> None:
             "FAFA is loaded from the authors' pinned official implementation and released checkpoint.",
             (
                 "Pinned-source and runtime-asset integrity are preflighted before "
-                "expensive detector/CLIP localization."
+                "expensive detector/SigLIP2 localization."
             ),
             (
                 "Python bytecode writes are disabled; integrity checks ignore only "
@@ -1081,7 +1081,7 @@ def main() -> None:
             ),
             "No CPR benchmark training, fine-tuning, checkpoint selection, or hyperparameter tuning is performed.",
             "No GT PIPA target boxes or identity-to-box mapping are used in the main adapter.",
-            "Subject anchors are assigned without threshold; extra members are selected by absolute CLIP threshold and distance from the assigned anchor.",
+            "Subject anchors are assigned without threshold; extra members are selected by absolute SigLIP2 threshold and distance from the assigned anchor.",
             "The same case-agnostic query membership policy is applied to every Subject; public Subject slots are used but case and GT cardinality are not.",
             "Partial SetMatch maximizes the sum of min(K, N) one-to-one real pairs and averages over all K query components; each missing person contributes the fixed configured background score.",
             "FAFA receives each Subject-aligned full condition from RCR Proposed; native single-person FAFA does not jointly reason over relationships.",

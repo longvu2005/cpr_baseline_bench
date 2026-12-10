@@ -63,21 +63,7 @@ localization:
   detector:
     protocol: cpr_person/protocol.yaml
   query_selector:
-    backend: openai_clip
-    model: ViT-B/32
-    source_commit: a1d071733d7111c9c014f024669f959182114e33
-    checkpoint: checkpoints/clip/ViT-B-32.pt
-    checkpoint_sha256: 40d365715913c9da98579312b702a82c18be219cc2a73407c4526f58eba950af
-    checkpoint_url: https://openaipublic.azureedge.net/clip/models/40d365715913c9da98579312b702a82c18be219cc2a73407c4526f58eba950af/ViT-B-32.pt
-    membership_threshold: 0.2
-    membership_margin: 0.03
-    max_members_per_subject: 5
-    tokenize_truncate: true
-    assignment: hungarian_anchors_then_disjoint_expansion
-    tokenizer_packages:
-      ftfy: '6.3.1'
-      wcwidth: 0.2.13
-    tokenizer_runtime_dir: checkpoints/clip/selector_tokenizer
+    protocol: cpr_person/protocol.yaml
 instruction_adapter:
   query_instruction:
     ordinary: subject.modify_text_then_query_text

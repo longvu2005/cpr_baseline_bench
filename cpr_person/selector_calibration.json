@@ -1,0 +1,950 @@
+{
+  "annotation_count": 2413,
+  "annotation_sha256": "86c50e483a6772e6e9af12eb077793c28e1b9a0cd5d699562222f1aa8b6fb1f3",
+  "body_head_matching": "Hungarian head containment + .001 IoU, containment >= .5; fallback unmatched",
+  "detections": {
+    "adapter_version": "rcr-bpjdet-siglip2-body-v7",
+    "gallery_image_content_sha256": "703cc4ef6ca627d8e1bcc1809794d8e75470e966a73f910f5a20e01c6b36f270",
+    "gallery_manifest_sha256": "33b6735bce7467e927301b0450cb46e4d8c2ba5eaa883803ea6c398a501e0ab3",
+    "image": {
+      "crop": "pil_float_xyxy_round_no_clipping",
+      "mode": "RGB",
+      "orientation": "stored_pixels_no_exif_transpose"
+    },
+    "processing": {
+      "boxes": "RCR boxes_pixel body slots in original float32 xyxy and per-image order",
+      "confidence": "1 for RCR accepted boxes, -1 for a full-image fallback",
+      "zero_detections": "one flagged full-image candidate, as in RCR FAFA"
+    },
+    "protocol": {
+      "backend": "rcr_detection_cache",
+      "body_iou": 0.6,
+      "body_threshold": 0.3,
+      "head_inside": 0.6,
+      "head_iou": 0.3,
+      "head_threshold": 0.1,
+      "image_size": 1536,
+      "model": "BPJDet-S-CrowdHuman-head",
+      "text_prompt": "person"
+    },
+    "rcr_cache": {
+      "cache_id": "12f87c03fab408b55ed59df620eeb1f41f8f3fc747c3936fdf4ea50d4ac6a6ba",
+      "gallery_ids_sha256": "200ff1a63c745995236fdb8a139b6b8c1ac2317e6373b47dbbaeb96e6fcd9f25",
+      "image_binding": "rcr_ids_and_image_sizes",
+      "index_sha256": "aae2f84058f54330c7e404c68f5fd865a3f72a88ef7848d9ff3ae3fab052f184",
+      "layout": "bpjdet-body-head-v3",
+      "source": {
+        "commit": "06821caaeb3daa7fc28867abd32685135ad2cbaf",
+        "weights_sha256": "07fc13937ae8c530ebe45ec78e1646f7edd298796c7b84f33a87f8c3c83affa0"
+      }
+    }
+  },
+  "grid": {
+    "margins": [
+      0.0,
+      0.01,
+      0.03,
+      0.05,
+      0.1,
+      0.2
+    ],
+    "thresholds": [
+      -1.0,
+      0.0,
+      0.05,
+      0.1,
+      0.15,
+      0.2,
+      0.25,
+      0.3,
+      0.35
+    ]
+  },
+  "implementation": {
+    "cpr_baselines/scene_protocol.py": "c8ad0fed8287ff46e29125075e654e0eb58aa963627171aea572dcdf26d91ab3",
+    "cpr_baselines/siglip2.py": "35068977d3eceb0c703dff0447e1cf0d967e38900477c980c4b58af2f1b11a89",
+    "cpr_person/localization.py": "b58543ad26994cb73c02796215877aef112873b805c3bdedcfa8d8312c58bfdb",
+    "cpr_person/selector_calibration.py": "3e13166da07a9ac4e7175af4c80e50b8d6df9970ea0342d11029a09d3e385b11"
+  },
+  "objective": "(query-mean subject F1 + equal-case mean subject F1)/2",
+  "schema": "siglip2-val-subject-membership-f1-v1",
+  "selected": {
+    "case_f1": {
+      "DUAL": 0.7441275167785235,
+      "GROUP": 0.652012901120044,
+      "INDIVIDUAL": 0.8073484848484848,
+      "RELATIONAL": 0.8131834215167547
+    },
+    "case_macro_f1": 0.7541680810659518,
+    "extra_member_components": 1340,
+    "max_members_per_subject": 5,
+    "membership_margin": 0.03,
+    "membership_threshold": 0.05,
+    "objective": 0.771149877574077,
+    "query_mean_f1": 0.7881316740822022
+  },
+  "selection_split": "val",
+  "shared_encoder": {
+    "assets_sha256": "50fd3a63b506db60f34c9c09f009c57b5baad1e62efa646a666bd066a96806a8",
+    "implementation_sha256": "b3b9a7c2dffa23885baeab5e75e83d48744e7ee97ddaa717cb686d0a78e97009",
+    "protocol": {
+      "dtype": "float32",
+      "global_dim": 768,
+      "image": "RGB stored pixels; aspect-preserving BICUBIC black letterbox; slow processor do_resize=False",
+      "model": "google/siglip2-base-patch16-256",
+      "numerics": "seed=0; deterministic; float32 matmul=highest",
+      "pooling": "native pooler_output; L2 normalization",
+      "proposed_learned_layers": false,
+      "revision": "3f9f96cb90da5dbc758b01813f2f6f1aee24c1ab",
+      "scene_size": [
+        256,
+        256
+      ],
+      "text": {
+        "blocks": "63 content tokens + EOS(1), right-padded with 0 to 64",
+        "dtype": "float32",
+        "empty_text": "zero vector",
+        "model": "google/siglip2-base-patch16-256",
+        "pooling": "pooler_output per block, sum weighted by length incl. EOS, L2",
+        "revision": "3f9f96cb90da5dbc758b01813f2f6f1aee24c1ab",
+        "tokenizer": "fast, add_special_tokens=False, truncation=False",
+        "version": "siglip2-native-pooled-v1"
+      },
+      "version": "rcr-siglip2-base-features-v1"
+    },
+    "runtime": {
+      "environment_sha256": "d2b6252b1855f4d8a4f5d2f4fe35132c411ad7b3c1ca2c6214bbc5b4a7ae533c",
+      "packages": {
+        "Pillow": "11.3.0",
+        "huggingface-hub": "0.35.3",
+        "numpy": "1.26.4",
+        "regex": "2026.12.8",
+        "scipy": "1.15.3",
+        "tokenizers": "0.22.2",
+        "torch": "2.6.0",
+        "torchvision": "0.21.0",
+        "transformers": "4.57.6"
+      },
+      "python": "3.11.18"
+    }
+  },
+  "test_labels_used": false,
+  "trials": [
+    {
+      "case_f1": {
+        "DUAL": 0.7455257270693512,
+        "GROUP": 0.4632086167800454,
+        "INDIVIDUAL": 0.818939393939394,
+        "RELATIONAL": 0.8055555555555556
+      },
+      "case_macro_f1": 0.7083073233360866,
+      "extra_member_components": 0,
+      "max_members_per_subject": 5,
+      "membership_margin": 0.0,
+      "membership_threshold": -1.0,
+      "objective": 0.7433705546509174,
+      "query_mean_f1": 0.7784337859657482
+    },
+    {
+      "case_f1": {
+        "DUAL": 0.7586129753914989,
+        "GROUP": 0.5513605442176871,
+        "INDIVIDUAL": 0.8310101010101011,
+        "RELATIONAL": 0.8195473251028805
+      },
+      "case_macro_f1": 0.7401327364305419,
+      "extra_member_components": 492,
+      "max_members_per_subject": 5,
+      "membership_margin": 0.01,
+      "membership_threshold": -1.0,
+      "objective": 0.7689996380212478,
+      "query_mean_f1": 0.7978665396119538
+    },
+    {
+      "case_f1": {
+        "DUAL": 0.7435682326621923,
+        "GROUP": 0.6570015632515632,
+        "INDIVIDUAL": 0.8057070707070707,
+        "RELATIONAL": 0.812360376249265
+      },
+      "case_macro_f1": 0.7546593107175229,
+      "extra_member_components": 1367,
+      "max_members_per_subject": 5,
+      "membership_margin": 0.03,
+      "membership_threshold": -1.0,
+      "objective": 0.7709660210004079,
+      "query_mean_f1": 0.7872727312832928
+    },
+    {
+      "case_f1": {
+        "DUAL": 0.7213087248322148,
+        "GROUP": 0.6959802102659245,
+        "INDIVIDUAL": 0.7636111111111111,
+        "RELATIONAL": 0.7616402116402116
+      },
+      "case_macro_f1": 0.7356350644623655,
+      "extra_member_components": 2045,
+      "max_members_per_subject": 5,
+      "membership_margin": 0.05,
+      "membership_threshold": -1.0,
+      "objective": 0.7446246629363122,
+      "query_mean_f1": 0.7536142614102591
+    },
+    {
+      "case_f1": {
+        "DUAL": 0.6646132949824225,
+        "GROUP": 0.7086597265168694,
+        "INDIVIDUAL": 0.6646717171717171,
+        "RELATIONAL": 0.7000146972369193
+      },
+      "case_macro_f1": 0.6844898589769821,
+      "extra_member_components": 3124,
+      "max_members_per_subject": 5,
+      "membership_margin": 0.1,
+      "membership_threshold": -1.0,
+      "objective": 0.6782236017025718,
+      "query_mean_f1": 0.6719573444281616
+    },
+    {
+      "case_f1": {
+        "DUAL": 0.6346356663470756,
+        "GROUP": 0.6915962344533773,
+        "INDIVIDUAL": 0.5927020202020202,
+        "RELATIONAL": 0.6801587301587302
+      },
+      "case_macro_f1": 0.6497731627903008,
+      "extra_member_components": 3772,
+      "max_members_per_subject": 5,
+      "membership_margin": 0.2,
+      "membership_threshold": -1.0,
+      "objective": 0.6315295115302983,
+      "query_mean_f1": 0.613285860270296
+    },
+    {
+      "case_f1": {
+        "DUAL": 0.7455257270693512,
+        "GROUP": 0.4632086167800454,
+        "INDIVIDUAL": 0.818939393939394,
+        "RELATIONAL": 0.8055555555555556
+      },
+      "case_macro_f1": 0.7083073233360866,
+      "extra_member_components": 0,
+      "max_members_per_subject": 5,
+      "membership_margin": 0.0,
+      "membership_threshold": 0.0,
+      "objective": 0.7433705546509174,
+      "query_mean_f1": 0.7784337859657482
+    },
+    {
+      "case_f1": {
+        "DUAL": 0.7586129753914989,
+        "GROUP": 0.5513605442176871,
+        "INDIVIDUAL": 0.8310101010101011,
+        "RELATIONAL": 0.8195473251028805
+      },
+      "case_macro_f1": 0.7401327364305419,
+      "extra_member_components": 492,
+      "max_members_per_subject": 5,
+      "membership_margin": 0.01,
+      "membership_threshold": 0.0,
+      "objective": 0.7689996380212478,
+      "query_mean_f1": 0.7978665396119538
+    },
+    {
+      "case_f1": {
+        "DUAL": 0.7435682326621923,
+        "GROUP": 0.6570015632515632,
+        "INDIVIDUAL": 0.8057070707070707,
+        "RELATIONAL": 0.812360376249265
+      },
+      "case_macro_f1": 0.7546593107175229,
+      "extra_member_components": 1367,
+      "max_members_per_subject": 5,
+      "membership_margin": 0.03,
+      "membership_threshold": 0.0,
+      "objective": 0.7709660210004079,
+      "query_mean_f1": 0.7872727312832928
+    },
+    {
+      "case_f1": {
+        "DUAL": 0.7213087248322148,
+        "GROUP": 0.6959802102659245,
+        "INDIVIDUAL": 0.7638131313131313,
+        "RELATIONAL": 0.7616402116402116
+      },
+      "case_macro_f1": 0.7356855695128706,
+      "extra_member_components": 2043,
+      "max_members_per_subject": 5,
+      "membership_margin": 0.05,
+      "membership_threshold": 0.0,
+      "objective": 0.7447240307107774,
+      "query_mean_f1": 0.7537624919086842
+    },
+    {
+      "case_f1": {
+        "DUAL": 0.6657318632150846,
+        "GROUP": 0.7078660757232185,
+        "INDIVIDUAL": 0.6658838383838384,
+        "RELATIONAL": 0.7000146972369193
+      },
+      "case_macro_f1": 0.6848741186397652,
+      "extra_member_components": 3111,
+      "max_members_per_subject": 5,
+      "membership_margin": 0.1,
+      "membership_threshold": 0.0,
+      "objective": 0.6788696874353901,
+      "query_mean_f1": 0.672865256231015
+    },
+    {
+      "case_f1": {
+        "DUAL": 0.6351949504634067,
+        "GROUP": 0.6915962344533773,
+        "INDIVIDUAL": 0.6055050505050505,
+        "RELATIONAL": 0.6822163433274545
+      },
+      "case_macro_f1": 0.6536281446873222,
+      "extra_member_components": 3668,
+      "max_members_per_subject": 5,
+      "membership_margin": 0.2,
+      "membership_threshold": 0.0,
+      "objective": 0.6382698614745475,
+      "query_mean_f1": 0.6229115782617727
+    },
+    {
+      "case_f1": {
+        "DUAL": 0.7455257270693512,
+        "GROUP": 0.4632086167800454,
+        "INDIVIDUAL": 0.818939393939394,
+        "RELATIONAL": 0.8055555555555556
+      },
+      "case_macro_f1": 0.7083073233360866,
+      "extra_member_components": 0,
+      "max_members_per_subject": 5,
+      "membership_margin": 0.0,
+      "membership_threshold": 0.05,
+      "objective": 0.7433705546509174,
+      "query_mean_f1": 0.7784337859657482
+    },
+    {
+      "case_f1": {
+        "DUAL": 0.7586129753914989,
+        "GROUP": 0.5488803854875284,
+        "INDIVIDUAL": 0.8312626262626263,
+        "RELATIONAL": 0.8205761316872426
+      },
+      "case_macro_f1": 0.739833029707224,
+      "extra_member_components": 487,
+      "max_members_per_subject": 5,
+      "membership_margin": 0.01,
+      "membership_threshold": 0.05,
+      "objective": 0.7688729456749677,
+      "query_mean_f1": 0.7979128616427115
+    },
+    {
+      "case_f1": {
+        "DUAL": 0.7441275167785235,
+        "GROUP": 0.652012901120044,
+        "INDIVIDUAL": 0.8073484848484848,
+        "RELATIONAL": 0.8131834215167547
+      },
+      "case_macro_f1": 0.7541680810659518,
+      "extra_member_components": 1340,
+      "max_members_per_subject": 5,
+      "membership_margin": 0.03,
+      "membership_threshold": 0.05,
+      "objective": 0.771149877574077,
+      "query_mean_f1": 0.7881316740822022
+    },
+    {
+      "case_f1": {
+        "DUAL": 0.7213087248322148,
+        "GROUP": 0.6896026592455164,
+        "INDIVIDUAL": 0.7678787878787879,
+        "RELATIONAL": 0.7691504997060552
+      },
+      "case_macro_f1": 0.7369851679156436,
+      "extra_member_components": 1979,
+      "max_members_per_subject": 5,
+      "membership_margin": 0.05,
+      "membership_threshold": 0.05,
+      "objective": 0.746905765643655,
+      "query_mean_f1": 0.7568263633716663
+    },
+    {
+      "case_f1": {
+        "DUAL": 0.6707654202620645,
+        "GROUP": 0.6962920016491445,
+        "INDIVIDUAL": 0.6853787878787879,
+        "RELATIONAL": 0.7119488536155203
+      },
+      "case_macro_f1": 0.6910962658513793,
+      "extra_member_components": 2855,
+      "max_members_per_subject": 5,
+      "membership_margin": 0.1,
+      "membership_threshold": 0.05,
+      "objective": 0.6893382435932323,
+      "query_mean_f1": 0.6875802213350851
+    },
+    {
+      "case_f1": {
+        "DUAL": 0.6613694471077021,
+        "GROUP": 0.6877319109461967,
+        "INDIVIDUAL": 0.6583333333333333,
+        "RELATIONAL": 0.7025867136978248
+      },
+      "case_macro_f1": 0.6775053512712642,
+      "extra_member_components": 3108,
+      "max_members_per_subject": 5,
+      "membership_margin": 0.2,
+      "membership_threshold": 0.05,
+      "objective": 0.6714102788254754,
+      "query_mean_f1": 0.6653152063796867
+    },
+    {
+      "case_f1": {
+        "DUAL": 0.7455257270693512,
+        "GROUP": 0.4632086167800454,
+        "INDIVIDUAL": 0.818939393939394,
+        "RELATIONAL": 0.8055555555555556
+      },
+      "case_macro_f1": 0.7083073233360866,
+      "extra_member_components": 0,
+      "max_members_per_subject": 5,
+      "membership_margin": 0.0,
+      "membership_threshold": 0.1,
+      "objective": 0.7433705546509174,
+      "query_mean_f1": 0.7784337859657482
+    },
+    {
+      "case_f1": {
+        "DUAL": 0.7586129753914989,
+        "GROUP": 0.5190239984882842,
+        "INDIVIDUAL": 0.8260606060606059,
+        "RELATIONAL": 0.8253086419753086
+      },
+      "case_macro_f1": 0.7322515554789244,
+      "extra_member_components": 382,
+      "max_members_per_subject": 5,
+      "membership_margin": 0.01,
+      "membership_threshold": 0.1,
+      "objective": 0.7619927496903697,
+      "query_mean_f1": 0.791733943901815
+    },
+    {
+      "case_f1": {
+        "DUAL": 0.744910514541387,
+        "GROUP": 0.5895317975675118,
+        "INDIVIDUAL": 0.8075252525252525,
+        "RELATIONAL": 0.829129923574368
+      },
+      "case_macro_f1": 0.7427743720521298,
+      "extra_member_components": 981,
+      "max_members_per_subject": 5,
+      "membership_margin": 0.03,
+      "membership_threshold": 0.1,
+      "objective": 0.7633508851951559,
+      "query_mean_f1": 0.783927398338182
+    },
+    {
+      "case_f1": {
+        "DUAL": 0.725559284116331,
+        "GROUP": 0.5952007318078747,
+        "INDIVIDUAL": 0.7837121212121212,
+        "RELATIONAL": 0.8056731334509113
+      },
+      "case_macro_f1": 0.7275363176468095,
+      "extra_member_components": 1348,
+      "max_members_per_subject": 5,
+      "membership_margin": 0.05,
+      "membership_threshold": 0.1,
+      "objective": 0.7454027068767966,
+      "query_mean_f1": 0.7632690961067836
+    },
+    {
+      "case_f1": {
+        "DUAL": 0.7046420581655481,
+        "GROUP": 0.6045544733044733,
+        "INDIVIDUAL": 0.7569444444444444,
+        "RELATIONAL": 0.7909611992945326
+      },
+      "case_macro_f1": 0.7142755438022496,
+      "extra_member_components": 1623,
+      "max_members_per_subject": 5,
+      "membership_margin": 0.1,
+      "membership_threshold": 0.1,
+      "objective": 0.7278601729945653,
+      "query_mean_f1": 0.7414448021868811
+    },
+    {
+      "case_f1": {
+        "DUAL": 0.7021812080536913,
+        "GROUP": 0.6065386002886003,
+        "INDIVIDUAL": 0.7545454545454545,
+        "RELATIONAL": 0.7909611992945326
+      },
+      "case_macro_f1": 0.7135566155455696,
+      "extra_member_components": 1646,
+      "max_members_per_subject": 5,
+      "membership_margin": 0.2,
+      "membership_threshold": 0.1,
+      "objective": 0.726611325875675,
+      "query_mean_f1": 0.7396660362057804
+    },
+    {
+      "case_f1": {
+        "DUAL": 0.7455257270693512,
+        "GROUP": 0.4632086167800454,
+        "INDIVIDUAL": 0.818939393939394,
+        "RELATIONAL": 0.8055555555555556
+      },
+      "case_macro_f1": 0.7083073233360866,
+      "extra_member_components": 0,
+      "max_members_per_subject": 5,
+      "membership_margin": 0.0,
+      "membership_threshold": 0.15,
+      "objective": 0.7433705546509174,
+      "query_mean_f1": 0.7784337859657482
+    },
+    {
+      "case_f1": {
+        "DUAL": 0.7511185682326621,
+        "GROUP": 0.48056972789115643,
+        "INDIVIDUAL": 0.8232323232323233,
+        "RELATIONAL": 0.8127572016460904
+      },
+      "case_macro_f1": 0.716919455250558,
+      "extra_member_components": 129,
+      "max_members_per_subject": 5,
+      "membership_margin": 0.01,
+      "membership_threshold": 0.15,
+      "objective": 0.7506180695612752,
+      "query_mean_f1": 0.7843166838719924
+    },
+    {
+      "case_f1": {
+        "DUAL": 0.7546979865771811,
+        "GROUP": 0.4946570294784581,
+        "INDIVIDUAL": 0.819141414141414,
+        "RELATIONAL": 0.8164609053497941
+      },
+      "case_macro_f1": 0.7212393338867118,
+      "extra_member_components": 268,
+      "max_members_per_subject": 5,
+      "membership_margin": 0.03,
+      "membership_threshold": 0.15,
+      "objective": 0.7522499377287128,
+      "query_mean_f1": 0.7832605415707138
+    },
+    {
+      "case_f1": {
+        "DUAL": 0.7544742729306487,
+        "GROUP": 0.500609410430839,
+        "INDIVIDUAL": 0.8171464646464646,
+        "RELATIONAL": 0.8131687242798354
+      },
+      "case_macro_f1": 0.7213497180719469,
+      "extra_member_components": 301,
+      "max_members_per_subject": 5,
+      "membership_margin": 0.05,
+      "membership_threshold": 0.15,
+      "objective": 0.751693679015327,
+      "query_mean_f1": 0.7820376399587071
+    },
+    {
+      "case_f1": {
+        "DUAL": 0.7539149888143176,
+        "GROUP": 0.5021967120181406,
+        "INDIVIDUAL": 0.8148484848484848,
+        "RELATIONAL": 0.8131687242798354
+      },
+      "case_macro_f1": 0.7210322274901946,
+      "extra_member_components": 316,
+      "max_members_per_subject": 5,
+      "membership_margin": 0.1,
+      "membership_threshold": 0.15,
+      "objective": 0.750742826998492,
+      "query_mean_f1": 0.7804534265067895
+    },
+    {
+      "case_f1": {
+        "DUAL": 0.7539149888143176,
+        "GROUP": 0.5021967120181406,
+        "INDIVIDUAL": 0.8148484848484848,
+        "RELATIONAL": 0.8131687242798354
+      },
+      "case_macro_f1": 0.7210322274901946,
+      "extra_member_components": 316,
+      "max_members_per_subject": 5,
+      "membership_margin": 0.2,
+      "membership_threshold": 0.15,
+      "objective": 0.750742826998492,
+      "query_mean_f1": 0.7804534265067895
+    },
+    {
+      "case_f1": {
+        "DUAL": 0.7455257270693512,
+        "GROUP": 0.4632086167800454,
+        "INDIVIDUAL": 0.818939393939394,
+        "RELATIONAL": 0.8055555555555556
+      },
+      "case_macro_f1": 0.7083073233360866,
+      "extra_member_components": 0,
+      "max_members_per_subject": 5,
+      "membership_margin": 0.0,
+      "membership_threshold": 0.2,
+      "objective": 0.7433705546509174,
+      "query_mean_f1": 0.7784337859657482
+    },
+    {
+      "case_f1": {
+        "DUAL": 0.7455257270693512,
+        "GROUP": 0.46618480725623584,
+        "INDIVIDUAL": 0.8191919191919191,
+        "RELATIONAL": 0.8076131687242797
+      },
+      "case_macro_f1": 0.7096289055604464,
+      "extra_member_components": 8,
+      "max_members_per_subject": 5,
+      "membership_margin": 0.01,
+      "membership_threshold": 0.2,
+      "objective": 0.7443555999784021,
+      "query_mean_f1": 0.7790822943963577
+    },
+    {
+      "case_f1": {
+        "DUAL": 0.7455257270693512,
+        "GROUP": 0.46618480725623584,
+        "INDIVIDUAL": 0.818939393939394,
+        "RELATIONAL": 0.809670781893004
+      },
+      "case_macro_f1": 0.7100801775394963,
+      "extra_member_components": 13,
+      "max_members_per_subject": 5,
+      "membership_margin": 0.03,
+      "membership_threshold": 0.2,
+      "objective": 0.7445812359679269,
+      "query_mean_f1": 0.7790822943963577
+    },
+    {
+      "case_f1": {
+        "DUAL": 0.7455257270693512,
+        "GROUP": 0.46618480725623584,
+        "INDIVIDUAL": 0.818939393939394,
+        "RELATIONAL": 0.809670781893004
+      },
+      "case_macro_f1": 0.7100801775394963,
+      "extra_member_components": 13,
+      "max_members_per_subject": 5,
+      "membership_margin": 0.05,
+      "membership_threshold": 0.2,
+      "objective": 0.7445812359679269,
+      "query_mean_f1": 0.7790822943963577
+    },
+    {
+      "case_f1": {
+        "DUAL": 0.7455257270693512,
+        "GROUP": 0.46618480725623584,
+        "INDIVIDUAL": 0.818939393939394,
+        "RELATIONAL": 0.809670781893004
+      },
+      "case_macro_f1": 0.7100801775394963,
+      "extra_member_components": 13,
+      "max_members_per_subject": 5,
+      "membership_margin": 0.1,
+      "membership_threshold": 0.2,
+      "objective": 0.7445812359679269,
+      "query_mean_f1": 0.7790822943963577
+    },
+    {
+      "case_f1": {
+        "DUAL": 0.7455257270693512,
+        "GROUP": 0.46618480725623584,
+        "INDIVIDUAL": 0.818939393939394,
+        "RELATIONAL": 0.809670781893004
+      },
+      "case_macro_f1": 0.7100801775394963,
+      "extra_member_components": 13,
+      "max_members_per_subject": 5,
+      "membership_margin": 0.2,
+      "membership_threshold": 0.2,
+      "objective": 0.7445812359679269,
+      "query_mean_f1": 0.7790822943963577
+    },
+    {
+      "case_f1": {
+        "DUAL": 0.7455257270693512,
+        "GROUP": 0.4632086167800454,
+        "INDIVIDUAL": 0.818939393939394,
+        "RELATIONAL": 0.8055555555555556
+      },
+      "case_macro_f1": 0.7083073233360866,
+      "extra_member_components": 0,
+      "max_members_per_subject": 5,
+      "membership_margin": 0.0,
+      "membership_threshold": 0.25,
+      "objective": 0.7433705546509174,
+      "query_mean_f1": 0.7784337859657482
+    },
+    {
+      "case_f1": {
+        "DUAL": 0.7455257270693512,
+        "GROUP": 0.4632086167800454,
+        "INDIVIDUAL": 0.818939393939394,
+        "RELATIONAL": 0.8055555555555556
+      },
+      "case_macro_f1": 0.7083073233360866,
+      "extra_member_components": 0,
+      "max_members_per_subject": 5,
+      "membership_margin": 0.01,
+      "membership_threshold": 0.25,
+      "objective": 0.7433705546509174,
+      "query_mean_f1": 0.7784337859657482
+    },
+    {
+      "case_f1": {
+        "DUAL": 0.7455257270693512,
+        "GROUP": 0.4632086167800454,
+        "INDIVIDUAL": 0.818939393939394,
+        "RELATIONAL": 0.8055555555555556
+      },
+      "case_macro_f1": 0.7083073233360866,
+      "extra_member_components": 0,
+      "max_members_per_subject": 5,
+      "membership_margin": 0.03,
+      "membership_threshold": 0.25,
+      "objective": 0.7433705546509174,
+      "query_mean_f1": 0.7784337859657482
+    },
+    {
+      "case_f1": {
+        "DUAL": 0.7455257270693512,
+        "GROUP": 0.4632086167800454,
+        "INDIVIDUAL": 0.818939393939394,
+        "RELATIONAL": 0.8055555555555556
+      },
+      "case_macro_f1": 0.7083073233360866,
+      "extra_member_components": 0,
+      "max_members_per_subject": 5,
+      "membership_margin": 0.05,
+      "membership_threshold": 0.25,
+      "objective": 0.7433705546509174,
+      "query_mean_f1": 0.7784337859657482
+    },
+    {
+      "case_f1": {
+        "DUAL": 0.7455257270693512,
+        "GROUP": 0.4632086167800454,
+        "INDIVIDUAL": 0.818939393939394,
+        "RELATIONAL": 0.8055555555555556
+      },
+      "case_macro_f1": 0.7083073233360866,
+      "extra_member_components": 0,
+      "max_members_per_subject": 5,
+      "membership_margin": 0.1,
+      "membership_threshold": 0.25,
+      "objective": 0.7433705546509174,
+      "query_mean_f1": 0.7784337859657482
+    },
+    {
+      "case_f1": {
+        "DUAL": 0.7455257270693512,
+        "GROUP": 0.4632086167800454,
+        "INDIVIDUAL": 0.818939393939394,
+        "RELATIONAL": 0.8055555555555556
+      },
+      "case_macro_f1": 0.7083073233360866,
+      "extra_member_components": 0,
+      "max_members_per_subject": 5,
+      "membership_margin": 0.2,
+      "membership_threshold": 0.25,
+      "objective": 0.7433705546509174,
+      "query_mean_f1": 0.7784337859657482
+    },
+    {
+      "case_f1": {
+        "DUAL": 0.7455257270693512,
+        "GROUP": 0.4632086167800454,
+        "INDIVIDUAL": 0.818939393939394,
+        "RELATIONAL": 0.8055555555555556
+      },
+      "case_macro_f1": 0.7083073233360866,
+      "extra_member_components": 0,
+      "max_members_per_subject": 5,
+      "membership_margin": 0.0,
+      "membership_threshold": 0.3,
+      "objective": 0.7433705546509174,
+      "query_mean_f1": 0.7784337859657482
+    },
+    {
+      "case_f1": {
+        "DUAL": 0.7455257270693512,
+        "GROUP": 0.4632086167800454,
+        "INDIVIDUAL": 0.818939393939394,
+        "RELATIONAL": 0.8055555555555556
+      },
+      "case_macro_f1": 0.7083073233360866,
+      "extra_member_components": 0,
+      "max_members_per_subject": 5,
+      "membership_margin": 0.01,
+      "membership_threshold": 0.3,
+      "objective": 0.7433705546509174,
+      "query_mean_f1": 0.7784337859657482
+    },
+    {
+      "case_f1": {
+        "DUAL": 0.7455257270693512,
+        "GROUP": 0.4632086167800454,
+        "INDIVIDUAL": 0.818939393939394,
+        "RELATIONAL": 0.8055555555555556
+      },
+      "case_macro_f1": 0.7083073233360866,
+      "extra_member_components": 0,
+      "max_members_per_subject": 5,
+      "membership_margin": 0.03,
+      "membership_threshold": 0.3,
+      "objective": 0.7433705546509174,
+      "query_mean_f1": 0.7784337859657482
+    },
+    {
+      "case_f1": {
+        "DUAL": 0.7455257270693512,
+        "GROUP": 0.4632086167800454,
+        "INDIVIDUAL": 0.818939393939394,
+        "RELATIONAL": 0.8055555555555556
+      },
+      "case_macro_f1": 0.7083073233360866,
+      "extra_member_components": 0,
+      "max_members_per_subject": 5,
+      "membership_margin": 0.05,
+      "membership_threshold": 0.3,
+      "objective": 0.7433705546509174,
+      "query_mean_f1": 0.7784337859657482
+    },
+    {
+      "case_f1": {
+        "DUAL": 0.7455257270693512,
+        "GROUP": 0.4632086167800454,
+        "INDIVIDUAL": 0.818939393939394,
+        "RELATIONAL": 0.8055555555555556
+      },
+      "case_macro_f1": 0.7083073233360866,
+      "extra_member_components": 0,
+      "max_members_per_subject": 5,
+      "membership_margin": 0.1,
+      "membership_threshold": 0.3,
+      "objective": 0.7433705546509174,
+      "query_mean_f1": 0.7784337859657482
+    },
+    {
+      "case_f1": {
+        "DUAL": 0.7455257270693512,
+        "GROUP": 0.4632086167800454,
+        "INDIVIDUAL": 0.818939393939394,
+        "RELATIONAL": 0.8055555555555556
+      },
+      "case_macro_f1": 0.7083073233360866,
+      "extra_member_components": 0,
+      "max_members_per_subject": 5,
+      "membership_margin": 0.2,
+      "membership_threshold": 0.3,
+      "objective": 0.7433705546509174,
+      "query_mean_f1": 0.7784337859657482
+    },
+    {
+      "case_f1": {
+        "DUAL": 0.7455257270693512,
+        "GROUP": 0.4632086167800454,
+        "INDIVIDUAL": 0.818939393939394,
+        "RELATIONAL": 0.8055555555555556
+      },
+      "case_macro_f1": 0.7083073233360866,
+      "extra_member_components": 0,
+      "max_members_per_subject": 5,
+      "membership_margin": 0.0,
+      "membership_threshold": 0.35,
+      "objective": 0.7433705546509174,
+      "query_mean_f1": 0.7784337859657482
+    },
+    {
+      "case_f1": {
+        "DUAL": 0.7455257270693512,
+        "GROUP": 0.4632086167800454,
+        "INDIVIDUAL": 0.818939393939394,
+        "RELATIONAL": 0.8055555555555556
+      },
+      "case_macro_f1": 0.7083073233360866,
+      "extra_member_components": 0,
+      "max_members_per_subject": 5,
+      "membership_margin": 0.01,
+      "membership_threshold": 0.35,
+      "objective": 0.7433705546509174,
+      "query_mean_f1": 0.7784337859657482
+    },
+    {
+      "case_f1": {
+        "DUAL": 0.7455257270693512,
+        "GROUP": 0.4632086167800454,
+        "INDIVIDUAL": 0.818939393939394,
+        "RELATIONAL": 0.8055555555555556
+      },
+      "case_macro_f1": 0.7083073233360866,
+      "extra_member_components": 0,
+      "max_members_per_subject": 5,
+      "membership_margin": 0.03,
+      "membership_threshold": 0.35,
+      "objective": 0.7433705546509174,
+      "query_mean_f1": 0.7784337859657482
+    },
+    {
+      "case_f1": {
+        "DUAL": 0.7455257270693512,
+        "GROUP": 0.4632086167800454,
+        "INDIVIDUAL": 0.818939393939394,
+        "RELATIONAL": 0.8055555555555556
+      },
+      "case_macro_f1": 0.7083073233360866,
+      "extra_member_components": 0,
+      "max_members_per_subject": 5,
+      "membership_margin": 0.05,
+      "membership_threshold": 0.35,
+      "objective": 0.7433705546509174,
+      "query_mean_f1": 0.7784337859657482
+    },
+    {
+      "case_f1": {
+        "DUAL": 0.7455257270693512,
+        "GROUP": 0.4632086167800454,
+        "INDIVIDUAL": 0.818939393939394,
+        "RELATIONAL": 0.8055555555555556
+      },
+      "case_macro_f1": 0.7083073233360866,
+      "extra_member_components": 0,
+      "max_members_per_subject": 5,
+      "membership_margin": 0.1,
+      "membership_threshold": 0.35,
+      "objective": 0.7433705546509174,
+      "query_mean_f1": 0.7784337859657482
+    },
+    {
+      "case_f1": {
+        "DUAL": 0.7455257270693512,
+        "GROUP": 0.4632086167800454,
+        "INDIVIDUAL": 0.818939393939394,
+        "RELATIONAL": 0.8055555555555556
+      },
+      "case_macro_f1": 0.7083073233360866,
+      "extra_member_components": 0,
+      "max_members_per_subject": 5,
+      "membership_margin": 0.2,
+      "membership_threshold": 0.35,
+      "objective": 0.7433705546509174,
+      "query_mean_f1": 0.7784337859657482
+    }
+  ],
+  "validation_fingerprint": {
+    "gallery_sha256": "33b6735bce7467e927301b0450cb46e4d8c2ba5eaa883803ea6c398a501e0ab3",
+    "queries_sha256": "fdfd40ea6cdfb7dab8d2f76ba42b7b70f5748611d149329aa7e97f4bd54ad605"
+  },
+  "validation_image_sha256": "703cc4ef6ca627d8e1bcc1809794d8e75470e966a73f910f5a20e01c6b36f270",
+  "validation_sha256": "f7d03bfa85f5611850fb3e81a87fd96e6d459251b69905bc1a6af5ee9a7783c1"
+}

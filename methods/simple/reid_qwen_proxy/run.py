@@ -45,7 +45,7 @@ from cpr_person.adapter import matching_metadata, manifest_identity
 from cpr_person.adapter import require_person_branch
 from cpr_person.adapter import require_manifest_branch
 from cpr_baselines.scene_protocol import check_config
-from cpr_baselines.scene_clip import load_scene_clip, verify_scene_clip, scene_identity
+from cpr_baselines.scene_encoder import load_scene_encoder, verify_scene_encoder, scene_identity
 from cpr_person.protocol import require_aligned_run
 DEFAULT_CONFIG = Path(__file__).resolve().parent / "config.yaml"
 METHOD_ID = "reid_set_qwen_edit_proxy"
@@ -298,7 +298,7 @@ def build_validation_proxy_scores(*, cfg: dict[str, Any], config_path: Path, val
     proxy_cfg_path = resolve_path(str(cfg["proxy"]["config"]))
     proxy_cfg = load_yaml(proxy_cfg_path)
     checkpoint = check_config(proxy_cfg["retriever"])
-    clip_sha = verify_scene_clip(checkpoint, proxy_cfg["retriever"]["name"])
+    clip_sha = verify_scene_encoder(checkpoint, proxy_cfg["retriever"]["name"])
     device = s8.device_from(str(cfg["runtime"]["device"]))
     generator_dir, generator_marker, _marker_data = s8.validate_generator_artifacts(proxy_cfg)
     val_proxy_cfg = json.loads(json.dumps(proxy_cfg))
@@ -324,8 +324,8 @@ def build_validation_proxy_scores(*, cfg: dict[str, Any], config_path: Path, val
                 generator_dir=generator_dir, gallery=val_gallery, queries=val_queries, device=device)
     gallery_cache_fp = s8.clip_gallery_cache_fingerprint(checkpoint, val_gallery_manifest, str(proxy_cfg["retriever"]["name"]))
     extras = {
-        "scene_clip_sha256": clip_sha,
-        "scene_clip": scene_identity(checkpoint),
+        "shared_encoder_sha256": clip_sha,
+        "shared_encoder": scene_identity(checkpoint),
         "encoding_runtime": cfg["runtime"],
         "proxy_config_sha256": sha256_file(proxy_cfg_path),
         "generator_fingerprint": edit_fp,
@@ -339,7 +339,7 @@ def build_validation_proxy_scores(*, cfg: dict[str, Any], config_path: Path, val
         return cached
 
     with tracker.phase("Build validation generated-proxy branch"):
-        model, preprocess = load_scene_clip(checkpoint, device)
+        model, preprocess = load_scene_encoder(checkpoint, device)
         gallery_features, _ = s8.clip_gallery_features(model, preprocess, val_gallery, resolve_path(str(cache_cfg["proxy_gallery_features"])), val_proxy_cfg["runtime"], device, gallery_cache_fp)
         query_cache_fp = s8.query_feature_cache_fingerprint(proxy_cfg_path, edited_manifest_path, checkpoint, val_query_manifest)
         query_features, _ = s8.clip_query_image_features(model, preprocess, edited_paths, resolve_path(str(cache_cfg["proxy_query_features"])), val_proxy_cfg["runtime"], device, query_cache_fp)
@@ -397,7 +397,7 @@ def main() -> None:
         read_json(resolve_path(cfg["base_set"]["main_run"])), main_gallery_manifest, main_query_manifest)
     proxy_run = read_json(resolve_path(cfg["proxy"]["main_run"]))
     require_manifest_branch(proxy_run, main_gallery_manifest, main_query_manifest)
-    from cpr_baselines.scene_clip import require_current_scene_run
+    from cpr_baselines.scene_encoder import require_current_scene_run
     require_current_scene_run(proxy_run)
     require_aligned_run(proxy_run, cfg["proxy"]["method"])
     val_reid_scores = build_validation_reid_scores(cfg=cfg, config_path=config_path, val_gallery_manifest=val_gallery_manifest, val_query_manifest=val_query_manifest, val_gallery=val_gallery, val_queries=val_queries, s5=s5, tracker=tracker)
@@ -424,8 +424,8 @@ def main() -> None:
         run_path = output_dir / "run.json"
         payload = {
             "execution": execution_identity(__file__),
-            "scene_clip_sha256": proxy_run["scene_clip_sha256"],
-            "scene_clip": proxy_run["scene_clip"],
+            "shared_encoder_sha256": proxy_run["shared_encoder_sha256"],
+            "shared_encoder": proxy_run["shared_encoder"],
             "shared_person_protocol": main_person_protocol,
             "setmatch": matching_metadata(load_yaml(resolve_path(cfg["base_set"]["config"])), score_space="cosine"),
             "method": cfg["method"],

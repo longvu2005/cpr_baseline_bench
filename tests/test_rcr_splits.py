@@ -6,7 +6,7 @@ import numpy as np
 import pytest
 
 from benchmark_data import CASE_TYPES, ensure_gallery_layout, load_jsonl, split_paths, verify_manifest
-from cpr_baselines.clip_fusion import late_zscore, select_image_weight
+from cpr_baselines.fusion import late_zscore, select_image_weight
 from cpr_person.validation import verify_tuning_manifests
 from evaluate import evaluate_scores, rank_scores
 from prepare_data import import_final, write_jsonl

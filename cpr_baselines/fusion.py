@@ -1,4 +1,4 @@
-"""Validation selection for the two global CLIP fusion baselines."""
+"""Validation selection for the two global SigLIP 2 fusion baselines."""
 
 from pathlib import Path
 
@@ -7,7 +7,7 @@ import numpy as np
 from benchmark_data import load_jsonl, split_paths, verify_manifest
 from cpr_person.cache import atomic_json, read_json
 from evaluate import score_validation
-from .scene_clip import gallery_fingerprint
+from .scene_encoder import gallery_fingerprint
 
 
 def late_zscore(scores, self_indices, epsilon):
@@ -23,7 +23,7 @@ def late_zscore(scores, self_indices, epsilon):
     valid.scatter_(1, indices[:, None], False)
     eligible = scores[valid].reshape(len(scores), scores.shape[1] - 1)
     if not torch.isfinite(eligible).all():
-        raise ValueError("Non-self CLIP scores must be finite")
+        raise ValueError("Non-self retrieval scores must be finite")
     mean = eligible.mean(-1, keepdim=True)
     std = eligible.std(-1, keepdim=True, unbiased=False).clamp_min(epsilon)
     return ((scores - mean) / std).masked_fill(~valid, 0.0).numpy()
@@ -54,7 +54,7 @@ def select_image_weight(image_scores, text_scores, gallery, queries, grid, *, ea
     return best["image_weight"], best["Full-mAP"], trials
 
 
-def tune_clip_fusion(root, cfg, output, device, encode_validation, *, epsilon=None):
+def tune_fusion(root, cfg, output, device, encode_validation, *, epsilon=None):
     """Freeze alpha from complete val, then reuse the record on the same inputs."""
     gallery_path, query_path = split_paths(root, "val")
     validation = verify_manifest(root, "val")["fingerprint"]
@@ -65,7 +65,7 @@ def tune_clip_fusion(root, cfg, output, device, encode_validation, *, epsilon=No
     # Same images and model must define both the val feature cache and lock.
     features = gallery_fingerprint(cfg["model"]["checkpoint"], gallery_path, cfg["model"]["name"])
     fingerprint = {
-        "schema": "clip-fusion-rcr-proposed-hf-v3",
+        "schema": "siglip2-base-fusion-v1",
         "metric": "checkpoint_score",
         "gallery_features": features,
         "method": cfg["method"],
@@ -113,7 +113,7 @@ def tune_clip_fusion(root, cfg, output, device, encode_validation, *, epsilon=No
         image_scores, text_scores, gallery, queries, grid, early_features=early_features,
     )
     if verify_manifest(root, "val")["fingerprint"] != validation:
-        raise RuntimeError("Validation manifests changed during CLIP selection")
+        raise RuntimeError("Validation manifests changed during fusion selection")
     record = {
         "split": "val",
         "metric": "checkpoint_score",

@@ -3,7 +3,7 @@
 Official BASIC CLIP, external corpora, LAION mean, projection, query expansion and polynomial scoring are retained. The existing official ranking-parity check still executes. The unmatched score is an analytic lower bound derived only from the official external resources.
 
 The shared CPR adapter supplies ordered RCR BPJDet-S body boxes and crops,
-CLIP ViT-B/32 Hungarian anchors with disjoint member expansion, explicitly flagged
+SigLIP2 Base/16-256 Hungarian anchors with disjoint member expansion, explicitly flagged
 full-image fallbacks, and rectangular Partial SetMatch with mean aggregation.
 This is a benchmark adaptation of native representation/scoring. No evaluation
 identities, positive sets or annotation boxes select people.
@@ -21,3 +21,8 @@ installation, validation, dependencies, calibration and optional native smoke te
 
 Shared detection reads RCR's existing `cache/detections/index.pt`.
 See the [benchmark detection setup](../../../docs/baselines.md#detection-and-crop-convention).
+
+The shared SigLIP2 selector is calibrated once on VAL and frozen for TEST.
+The complete adapted row is therefore `CPR Supervision: Val only`; native
+retrieval weights remain frozen. All person methods share the same calibration
+receipt, body candidates and Subject memberships.

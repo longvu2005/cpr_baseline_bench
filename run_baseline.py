@@ -28,7 +28,7 @@ from benchmark_progress import format_duration
 from benchmark_data import (DATA_PROTOCOL, describe_gallery_link, ensure_gallery_layout,
                             manifest_image_digest, split_paths, verify_manifest)
 from cpr_person.cache import atomic_json, sha256_file
-from cpr_person.protocol import PERSON_METHODS, RCR_SCENE_CLIP_METHODS, RESULT_PROTOCOL, require_aligned_run
+from cpr_person.protocol import PERSON_METHODS, SHARED_ENCODER_METHODS, RESULT_PROTOCOL, require_aligned_run
 from cpr_person.rcr_cache import RCR_DETECTION_ENV, rcr_index_path
 
 ROOT = Path(__file__).resolve().parent
@@ -249,7 +249,7 @@ def run_pipeline(
     print(f"[1/{total}] done in {format_duration(perf_counter() - started)}: Validate gallery data", flush=True)
 
     print(flush=True)
-    if method.method_id in PERSON_METHODS | RCR_SCENE_CLIP_METHODS:
+    if method.method_id in PERSON_METHODS | SHARED_ENCODER_METHODS:
         from cpr_baselines.scene_runtime import prepare_runtime
         prepare_runtime(skip_install=skip_install)
     print(f"[2/{total}] Prepare isolated method environment", flush=True)
@@ -292,6 +292,25 @@ def run_pipeline(
     implementation_before = execution_identity(method.run_path)["implementation"]
     test_images = manifest_image_digest(ROOT, split_paths(ROOT, "test")[0])
     val_images = manifest_image_digest(ROOT, split_paths(ROOT, "val")[0])
+    selector_calibration = None
+    if method.method_id in PERSON_METHODS:
+        from cpr_person.detection import protocol_config
+        from cpr_person.selector_calibration import validate_frozen
+        selector_calibration = validate_frozen(protocol_config()["selector"], val_info)
+        if selector_calibration is not None and selector_calibration["validation_image_sha256"] != val_images:
+            raise RuntimeError("Selector calibration used different VAL image bytes")
+        if selector_calibration is not None:
+            from cpr_baselines.scene_encoder import scene_identity
+            current_encoder = scene_identity()
+            calibrated_encoder = selector_calibration["shared_encoder"]
+            packages = ("torch", "torchvision", "transformers", "tokenizers", "numpy", "Pillow", "scipy", "huggingface-hub")
+            different_versions = any(current_encoder["runtime"]["packages"].get(key) !=
+                                     calibrated_encoder["runtime"]["packages"].get(key) for key in packages)
+            if different_versions or any(current_encoder[key] != calibrated_encoder[key]
+                                         for key in ("protocol", "assets_sha256")):
+                raise RuntimeError("Selector calibration used different SigLIP 2 assets/runtime")
+            if selector_calibration["detections"]["rcr_cache"]["index_sha256"] != sha256_file(rcr_index_path(required=True)):
+                raise RuntimeError("Selector calibration used a different RCR detection index")
     run_step(
         4,
         total,
@@ -311,6 +330,18 @@ def run_pipeline(
     run = json.loads(run_path.read_text(encoding="utf-8"))
     execution = require_execution_identity(run.get("execution"))
     run.update(config_sha256=frozen_config_sha, config_path=str(method.config_path.relative_to(ROOT)), assets_snapshot=assets_before)
+    from cpr_baselines.comparison import comparison
+    run["comparison"] = comparison(method.method_id)
+    if selector_calibration is not None:
+        from cpr_person.selector_calibration import RECEIPT
+        run["shared_selector_calibration"] = {
+            "selection_split": "val", "artifact": str(RECEIPT.relative_to(ROOT)),
+            "artifact_sha256": sha256_file(RECEIPT),
+            "objective": selector_calibration["objective"],
+            "selected": selector_calibration["selected"],
+        }
+        run["cpr_supervision"] = "Val only"
+        run["validation_fingerprint"] = validation_fingerprint
     if run.get("method") != method.method_id:
         raise ValueError(f"Inference wrote mismatched method metadata: {run_path}")
     require_aligned_run(run, method.method_id)

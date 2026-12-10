@@ -1,4 +1,4 @@
-# qwen25vl_rewrite_clip. Qwen2.5-VL Rewrite + CLIP ViT-B/32
+# qwen25vl_rewrite_clip. Qwen2.5-VL Rewrite + SigLIP2 Base/16-256
 
 ## Purpose
 
@@ -13,7 +13,7 @@ full query/reference scene + canonical modification/query text
                     ↓
      one rewritten target-image caption
                     ↓
-          frozen HF CLIP ViT-B/32
+          frozen SigLIP2 Base/16-256
                     ↓
          global gallery retrieval
 ```
@@ -45,19 +45,19 @@ checkpoints/qwen/Qwen2.5-VL-7B-Instruct/
 
 ### Retriever
 
-- model: frozen HF CLIP ViT-B/32;
-- checkpoint: pinned `openai/clip-vit-base-patch32` snapshot;
-- query representation: CLIP text embedding of the Qwen-generated target caption;
-- gallery representation: CLIP image embedding of the complete canonical scene;
+- model: frozen SigLIP2 Base/16-256;
+- checkpoint: pinned `google/siglip2-base-patch16-256` snapshot;
+- query representation: SigLIP2 text embedding of the Qwen-generated target caption;
+- gallery representation: SigLIP2 image embedding of the complete canonical scene;
 - score: cosine similarity between L2-normalized embeddings.
 
-The gallery cache is shared with all benchmark-owned HF CLIP branches. It binds
+The gallery cache is shared with all benchmark-owned SigLIP2 branches. It binds
 image bytes, model assets, runtime and preprocessing. Verified raw globals from
 RCR `cache/scene/index.pt` are reused when supplied. New/generated images use
 the same stored-RGB bicubic black letterbox and HF normalization pipeline:
 
 ```text
-cache/scene_clip/gallery/<fingerprint>/gallery.npy
+cache/siglip2/gallery/<fingerprint>/gallery.npy
 ```
 
 so a valid cache can be reused across methods.
@@ -155,7 +155,7 @@ The cache fingerprint covers:
 
 If any of these changes, the cache is rejected and Qwen rewrites the queries again.
 
-CLIP embeddings of the rewritten captions are cached separately at:
+SigLIP2 embeddings of the rewritten captions are cached separately at:
 
 ```text
 runs/qwen25vl_rewrite_clip/cache/rewritten_text_features.npy
@@ -173,7 +173,7 @@ There is no CPR training, validation tuning, prompt selection by benchmark score
 
 qwen25vl_rewrite_clip has no explicit SetMatch or case-specific module:
 
-- **INDIVIDUAL:** Qwen rewrites the scene + text into one target caption, then CLIP retrieves globally.
+- **INDIVIDUAL:** Qwen rewrites the scene + text into one target caption, then SigLIP2 retrieves globally.
 - **DUAL:** the same prompt asks Qwen to describe all required people when the modification requires them.
 - **RELATIONAL:** the same prompt asks Qwen to preserve visible relationships when the modification requires them.
 
@@ -186,7 +186,7 @@ The normal root runner installs requirements first, then `download_checkpoint.py
 1. downloads the exact pinned Qwen Hugging Face snapshot;
 2. validates required model/processor/tokenizer files;
 3. writes the prepared marker;
-4. prepares and checksums the pinned HF CLIP ViT-B/32 snapshot.
+4. prepares and checksums the pinned SigLIP2 Base/16-256 snapshot.
 
 No model or tokenizer is silently downloaded in `run.py`.
 
@@ -204,7 +204,7 @@ The root runner performs:
 requirements
 → checkpoint preparation
 → Qwen rewrite / cache
-→ CLIP retrieval
+→ SigLIP2 retrieval
 → official evaluate.py
 → build_tables.py
 ```
@@ -215,7 +215,7 @@ qwen25vl_rewrite_clip asks a different question from groundingdino_clipreid_set/
 
 ```text
 Can a strong frozen MLLM understand the reference scene and modification well enough
-that ordinary CLIP text-to-image retrieval becomes sufficient after rewriting?
+that ordinary SigLIP2 text-to-image retrieval becomes sufficient after rewriting?
 ```
 
 If qwen25vl_rewrite_clip performs strongly, a substantial part of CPR may be solvable through generic multimodal query understanding and language-space recomposition. If it remains clearly below a CPR-specific method, the result supports the need for explicit person-level composition, binding, or structured retrieval rather than caption rewriting alone.

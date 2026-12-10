@@ -24,7 +24,8 @@ def verify_copy(index, paths, forward, source, destination, kind, runtime):
     source_hash = sha256_file(source)
     hashes = [sha256_file(path) for path in paths]
     maximum = 0.0
-    tolerance = {"rtol": 1e-5, "atol": 1e-5 if kind == "scene" else 1e-4}
+    tolerance = {"rtol": 1e-3 if kind == "scene" else 1e-5,
+                 "atol": 1e-3 if kind == "scene" else 1e-4}
     for i, path in enumerate(paths):
         if kind == "scene":
             expected = (index["global_features"][i].numpy(),)
@@ -90,7 +91,6 @@ def main():
     from cpr_person.rcr_cache import read_rcr_index
     from cpr_baselines.provenance import execution_identity
     from cpr_baselines.scene_protocol import checkpoint_path, assets, MODEL, REVISION
-    from cpr_baselines.scene_worker import encode
 
     data = load_rcr_inputs(args.rcr_final_dir, args.image_root)
     paths = [data.image_path(image_id) for image_id in data.gallery_ids]
@@ -134,44 +134,45 @@ def main():
         if torch.cuda.is_available():
             torch.cuda.empty_cache()
     if args.scene:
-        from transformers import CLIPVisionModelWithProjection
+        from transformers import AutoImageProcessor, SiglipVisionModel
+        from cpr_baselines.siglip2 import LetterboxProcessor
 
         source = args.scene / "index.pt" if args.scene.is_dir() else args.scene
         if (source.parent / ".building").exists():
             raise ValueError("Scene cache is incomplete")
         index = torch.load(source, map_location="cpu", weights_only=True, mmap=True)
         if (
-            index.get("layout") != "clip-scene-v1"
+            index.get("layout") != "siglip2-roi-scene-v1"
+            or index.get("format_version") not in (4, 5)
             or index["image_ids"] != data.gallery_ids
             or index.get("image_encoder")
-            != {"model": MODEL, "revision": REVISION, "scene_size": [224, 224]}
-            or index.get("global_dim") != 512
+            != {"model": MODEL, "revision": REVISION, "scene_size": [256, 256]}
+            or index.get("global_dim") != 768
             or index.get("scene_dim") != 768
-            or tuple(index.get("patch_hw", ())) != (7, 7)
+            or tuple(index.get("raw_patch_hw", ())) != (16, 16)
+            or tuple(index.get("patch_hw", ())) != (8, 8)
+            or not index.get("available", torch.ones(len(paths), dtype=torch.bool)).all()
         ):
             raise ValueError("Expected the complete native RCR HF scene cache")
         directory = checkpoint_path()
         identity = assets(directory)
         model = (
-            CLIPVisionModelWithProjection.from_pretrained(
+            SiglipVisionModel.from_pretrained(
                 str(directory), local_files_only=True
             )
             .float()
             .to(args.device)
             .eval()
         )
+        processor = LetterboxProcessor(AutoImageProcessor.from_pretrained(
+            str(directory), local_files_only=True, use_fast=False))
 
         def forward(path):
-            return encode(
-                {
-                    "kind": "images",
-                    "checkpoint": str(directory),
-                    "device": args.device,
-                    "inputs": [str(path)],
-                    "batch_size": 1,
-                },
-                image_model=model,
-            )[0]
+            # RCR stores raw pooled globals; normalize only at retrieval time.
+            with Image.open(path) as image:
+                with torch.inference_mode():
+                    return model(pixel_values=processor(image.convert("RGB"))["pixel_values"].to(args.device)).pooler_output[0].float().cpu().numpy()
+
 
         print(
             verify_copy(

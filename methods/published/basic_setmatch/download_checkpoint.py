@@ -437,12 +437,12 @@ def main() -> None:
     tracker.advance("Prepare official BASIC CLIP model cache")
     preset, model_cache_files = prepare_basic_model_cache(cfg, checkout, args.force)
 
-    tracker.advance("Check the RCR index and prepare the shared CLIP selector")
+    tracker.advance("Check the RCR index and prepare the shared SigLIP2 selector")
     prepare_shared(args.force)
     shared = protocol_config()
     cfg["runtime_assets"]["selector"]["path"] = shared["selector"]["checkpoint"]
-    selector_path = resolve_path(shared["selector"]["checkpoint"])
-    selector_info = {"size": selector_path.stat().st_size, "sha256": sha256_file(selector_path)}
+    from cpr_person.localization import selector_assets
+    selector_info = {"assets": selector_assets(shared["selector"])}
 
     tracker.advance("Write reproducibility marker")
     write_marker(

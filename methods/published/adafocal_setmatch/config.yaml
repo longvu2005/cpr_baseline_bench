@@ -1,7 +1,7 @@
 method: adafocal_setmatch
 display_name: AdaFocal + Partial SetMatch
 group: Published Baselines
-cpr_supervision: 'No'
+cpr_supervision: 'Val only'
 shared_protocol:
   method: groundingdino_clipreid_set
   method_dir: methods/simple/reid_set
@@ -23,11 +23,8 @@ adafocal:
   target_ratio: 1.25
   input_size: 224
 selector:
-  name: OpenAI CLIP ViT-B/32
-  model_name: ViT-B/32
-  checkpoint: checkpoints/clip/ViT-B-32.pt
-  checkpoint_sha256: 40d365715913c9da98579312b702a82c18be219cc2a73407c4526f58eba950af
-  checkpoint_url: https://openaipublic.azureedge.net/clip/models/40d365715913c9da98579312b702a82c18be219cc2a73407c4526f58eba950af/ViT-B-32.pt
+  protocol: cpr_person/protocol.yaml
+  name: SigLIP2 Base/16-256
   assignment: hungarian_anchors_then_disjoint_expansion
   require_distinct_persons: true
   text_field: subjects.select_text

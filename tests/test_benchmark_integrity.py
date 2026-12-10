@@ -34,19 +34,19 @@ def functions(path, names, namespace=None):
 
 
 def test_scene_cache_tracks_same_size_image_changes_with_preserved_mtime(tmp_path, monkeypatch):
-    from cpr_baselines import scene_clip
-    monkeypatch.setattr(scene_clip, 'verify_scene_clip', lambda *_: 'a'*64)
-    monkeypatch.setattr(scene_clip, 'scene_identity', lambda *_: {'assets_sha256':'a'*64})
-    monkeypatch.setattr(scene_clip, 'ROOT', tmp_path)
+    from cpr_baselines import scene_encoder
+    monkeypatch.setattr(scene_encoder, 'verify_scene_encoder', lambda *_: 'a'*64)
+    monkeypatch.setattr(scene_encoder, 'scene_identity', lambda *_: {'assets_sha256':'a'*64})
+    monkeypatch.setattr(scene_encoder, 'ROOT', tmp_path)
     image = tmp_path / 'image'; image.write_bytes(b'old pixels')
     checkpoint = tmp_path / 'clip.pt'; checkpoint.write_bytes(b'checkpoint')
     gallery = tmp_path / 'gallery.jsonl'
     gallery.write_text(json.dumps({'image_id': 'i', 'path': 'image'}) + '\n')
     before = image.stat()
-    first = scene_clip.gallery_fingerprint(checkpoint, gallery, 'ViT-B/32')
+    first = scene_encoder.gallery_fingerprint(checkpoint, gallery, 'ViT-B/32')
     image.write_bytes(b'new pixels')
     os.utime(image, ns=(before.st_atime_ns, before.st_mtime_ns))
-    second = scene_clip.gallery_fingerprint(checkpoint, gallery, 'ViT-B/32')
+    second = scene_encoder.gallery_fingerprint(checkpoint, gallery, 'ViT-B/32')
     assert image.stat().st_size == before.st_size
     assert first != second
 
@@ -133,7 +133,7 @@ def test_evaluation_binds_scores_and_rejects_row_order_changes(tmp_path, monkeyp
     queries = [{'query_id': 'q', 'image_id': 'ref', 'case': 'INDIVIDUAL', 'target_ids': ['id'],
                 'full_positive_ids': ['target']}]
     write_benchmark_views(tmp_path, gallery, queries)
-    method = 'siglip2_compose'; directory = tmp_path / 'runs' / method; directory.mkdir(parents=True)
+    method = 'gme_qwen2_vl_2b'; directory = tmp_path / 'runs' / method; directory.mkdir(parents=True)
     path = directory / 'scores.npy'; np.save(path, np.array([[9., 1.]], np.float32))
     run = {'result_protocol': evaluate.RESULT_PROTOCOL, 'implementation': {'evaluate.py': sha256_file(ROOT/'evaluate.py')}, 'method': method, 'higher_is_better': True, 'data_fingerprint': manifest_fingerprint(tmp_path),
            'image_provenance': {'gallery_image_content_sha256': gallery_image_digest(tmp_path, gallery)},
@@ -242,26 +242,31 @@ def test_basic_expands_only_from_eligible_crops_but_scores_the_complete_gallery(
     torch.testing.assert_close(scores[:, 9:], expected)
 
 
-def test_per_person_clip_encoder_sees_the_same_fractional_crop_as_the_selector(tmp_path):
+def test_body_encoder_forwards_original_fractional_boxes_and_worker_crops(tmp_path, monkeypatch):
     torch = pytest.importorskip("torch")
     from PIL import Image
-    from cpr_person.detection import crop_person, read_rgb
-
+    from cpr_person.detection import read_rgb
+    from cpr_baselines import scene_worker
+    from cpr_baselines.scene_protocol import DIM
     pixels = np.arange(8 * 11 * 3, dtype=np.uint8).reshape(8, 11, 3)
     path = tmp_path / "im.png"
     Image.fromarray(pixels).save(path)
     box = [-1.5, 1.6, 7.4, 8.5]
-    expected = np.array(read_rgb(path).crop(box))
     seen = []
-    def preprocess(crop):
-        seen.append(np.array(crop))
-        return torch.ones(2)
+    def images(crops, batch):
+        seen.extend(np.array(c) for c in crops)
+        return torch.ones(len(crops), DIM)
+    monkeypatch.setattr(scene_worker, "Siglip2Encoder", lambda *a, **kw: SimpleNamespace(images=images))
+    def crops(inputs, batch):
+        assert inputs[0][0] == path
+        np.testing.assert_array_equal(inputs[0][1], box)
+        return scene_worker.encode({"kind": "crops", "checkpoint": "fixture", "device": "cpu",
+            "inputs": [{"path": str(p), "box": list(b)} for p,b in inputs], "batch_size": batch})
     compute = functions("methods/simple/person_compose_setmatch/run.py", ["compute_person_features"],
-                        {"torch": torch, "read_rgb": read_rgb, "crop_person": crop_person,
-                         "image_path": lambda *_: path, "os": os, "meta_path": lambda p: p.with_suffix(".json"),
-                         "write_json": atomic_json})["compute_person_features"]
-    model = SimpleNamespace(encode_image=lambda batch: batch, text_projection=torch.eye(2))
-    compute(gallery=[{"path": str(path)}], offsets=np.array([0, 1]), boxes=np.array([box]),
-            model=model, preprocess=preprocess, cache_path=tmp_path / "crop.npy", cache_meta={},
-            batch_size=1, device="cpu", np_dtype=np.float32)
-    np.testing.assert_array_equal(seen[0], expected)
+        {"DIM": DIM, "image_path": lambda *_: path, "write_json": atomic_json, "sha256_file": sha256_file,
+         "meta_path": lambda p: p.with_suffix(".json")})["compute_person_features"]
+    values = compute(gallery=[{"path": str(path)}], offsets=np.array([0,1]), boxes=np.array([box]),
+        model=SimpleNamespace(crops=crops), preprocess=None, cache_path=tmp_path/"features.npy", cache_meta={},
+        batch_size=1, device="cpu", np_dtype=np.float16)
+    np.testing.assert_array_equal(seen[0], np.array(read_rgb(path).crop(box)))
+    assert values.dtype == np.float16 and values.shape == (1,DIM)

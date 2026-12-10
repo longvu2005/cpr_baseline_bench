@@ -1,4 +1,4 @@
-"""One isolated runtime for shared scene CLIP and the heuristic person selector."""
+"""One isolated SigLIP 2 runtime for retrieval and public Subject localization."""
 
 import os
 from pathlib import Path
@@ -13,11 +13,11 @@ def prepare_runtime(*, skip_install=False):
 
     python, env = prepare_method_python(
         root=ROOT,
-        method_id="shared_clip",
+        method_id="shared_siglip2",
         requirements_path=Path(__file__).with_name("scene-requirements.txt"),
         skip_install=skip_install,
     )
-    os.environ["CPR_SCENE_CLIP_PYTHON"] = python
+    os.environ["CPR_SHARED_ENCODER_PYTHON"] = python
     os.environ["CPR_SELECTOR_RUNTIME"] = json.dumps(
         probe_runtime(python, isolated=True), sort_keys=True
     )
@@ -25,9 +25,9 @@ def prepare_runtime(*, skip_install=False):
 
 
 def scene_python():
-    value = os.environ.get("CPR_SCENE_CLIP_PYTHON") or str(
-        ROOT / ".baseline_venvs/shared_clip/bin/python"
+    value = os.environ.get("CPR_SHARED_ENCODER_PYTHON") or str(
+        ROOT / ".baseline_venvs/shared_siglip2/bin/python"
     )
     if not Path(value).is_file():
-        raise RuntimeError("Missing shared CLIP runtime; run through run_baseline.py")
+        raise RuntimeError("Missing shared SigLIP 2 runtime; run through run_baseline.py")
     return str(Path(value).absolute())

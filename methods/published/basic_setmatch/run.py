@@ -254,12 +254,9 @@ def verify_prepared_assets(
                 "Re-run download_checkpoint.py."
             )
 
-    item = marker.get("selector", {})
-    path = resolve_path(str(cfg["runtime_assets"]["selector"]["path"]))
-    if not path.is_file() or path.stat().st_size <= 0:
-        raise FileNotFoundError(f"Missing selector artifact: {rel(path)}")
-    if int(item.get("size", -1)) != path.stat().st_size or item.get("sha256") != sha256_file(path):
-        raise RuntimeError("Selector artifact differs from prepared marker")
+    from cpr_person.localization import selector_assets
+    if marker.get("selector", {}).get("assets") != selector_assets(protocol_config()["selector"]):
+        raise RuntimeError("Shared selector assets differ from the prepared marker")
 
     configure_basic_cache(cache_root)
     return checkout, marker, marker_path

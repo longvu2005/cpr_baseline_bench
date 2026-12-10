@@ -31,7 +31,6 @@ PATH_KEYS = {
     "config",
     "person_protocol",
     "protocol",
-    "tokenizer_runtime_dir",
     "runtime_cache",
 }
 
@@ -115,19 +114,19 @@ def snapshot(cfg, root=ROOT):
         if len(matches) != 1:
             raise ValueError("Cannot resolve the frozen first-stage config")
         collect(str(matches[0]), "first_stage_config", True)
-    from cpr_person.protocol import PERSON_METHODS, RCR_SCENE_CLIP_METHODS
+    from cpr_person.protocol import PERSON_METHODS, SHARED_ENCODER_METHODS
 
-    if cfg["method"] in RCR_SCENE_CLIP_METHODS:
+    if cfg["method"] in SHARED_ENCODER_METHODS:
         from .scene_protocol import checkpoint_path
 
-        collect(str(checkpoint_path()), "shared_scene")
+        collect(str(checkpoint_path()), "shared_encoder")
         source = os.environ.get("CPR_RCR_SCENE_CACHE")
         if source:
             path = Path(source)
             collect(str(path / "index.pt" if path.is_dir() else path), "rcr_scene")
     if cfg["method"] in PERSON_METHODS:
-        if os.environ.get("CPR_CLIP_SELECTOR_CHECKPOINT"):
-            collect(os.environ["CPR_CLIP_SELECTOR_CHECKPOINT"], "shared_selector")
+        from .scene_protocol import checkpoint_path
+        collect(str(checkpoint_path()), "shared_selector")
         source = os.environ.get("CPR_RCR_DETECTION_CACHE")
         if source:
             path = Path(source)

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""S8: frozen Qwen image editing followed by OpenAI CLIP ViT-B/32 retrieval.
+"""S8: frozen Qwen image editing followed by SigLIP2 Base/16-256 retrieval.
 
 For each canonical query, the full reference scene and canonical modification text
 are sent to a frozen image editor, producing one synthetic target image. CLIP
@@ -29,9 +29,9 @@ if str(ROOT) not in sys.path:
 
 from cpr_baselines.provenance import execution_identity
 from benchmark_data import manifest_file_fingerprint
-from cpr_baselines.scene_clip import gallery_features as read_clip_gallery, gallery_fingerprint as clip_gallery_cache_fingerprint
+from cpr_baselines.scene_encoder import gallery_features as read_clip_gallery, gallery_fingerprint as clip_gallery_cache_fingerprint
 from cpr_baselines.scene_protocol import check_config
-from cpr_baselines.scene_clip import load_scene_clip, verify_scene_clip, scene_identity, image_features as hf_image_features
+from cpr_baselines.scene_encoder import load_scene_encoder, verify_scene_encoder, scene_identity, image_features as hf_image_features
 from benchmark_data import manifest_image_digest
 from benchmark_progress import PhaseTracker, progress_bar  # noqa: E402
 
@@ -320,7 +320,7 @@ def query_feature_cache_fingerprint(config_path: Path, edited_manifest_path: Pat
         "edited_manifest_sha256": sha256_file(edited_manifest_path),
         "edited_images_sha256": [sha256_file(resolve_path(row["edited_image"]))
                                  for row in load_jsonl(edited_manifest_path)],
-        "scene_clip": scene_identity(clip_checkpoint),
+        "shared_encoder": scene_identity(clip_checkpoint),
         "query_manifest_sha256": sha256_file(query_manifest),
     }
 
@@ -465,8 +465,8 @@ def main() -> None:
             raise FileNotFoundError(
                 f"Missing CLIP checkpoint: {rel(clip_checkpoint)}. Run download_checkpoint.py first."
             )
-        actual_sha = verify_scene_clip(clip_checkpoint, cfg["retriever"]["name"])
-        model, preprocess = load_scene_clip(clip_checkpoint, device)
+        actual_sha = verify_scene_encoder(clip_checkpoint, cfg["retriever"]["name"])
+        model, preprocess = load_scene_encoder(clip_checkpoint, device)
 
     with tracker.phase("Prepare CLIP features"):
         gallery_cache = resolve_path(str(cfg["cache"]["gallery_features"]))
@@ -506,8 +506,8 @@ def main() -> None:
         run = {
             "execution": execution_identity(__file__),
             "method": cfg["method"],
-            "scene_clip_sha256": actual_sha,
-            "scene_clip": scene_identity(clip_checkpoint),
+            "shared_encoder_sha256": actual_sha,
+            "shared_encoder": scene_identity(clip_checkpoint),
             "data_fingerprint": data_fingerprint,
             "image_provenance": {"gallery_image_content_sha256": manifest_image_digest(ROOT, gallery_manifest)},
             "display_name": cfg["display_name"],

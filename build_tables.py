@@ -12,12 +12,13 @@ from cpr_person import PROTOCOL_VERSION
 from cpr_person.protocol import (
     PERSON_METHODS,
     RESULT_PROTOCOL, current_implementation,
-    RCR_SCENE_CLIP_METHODS,
+    SHARED_ENCODER_METHODS,
     TEXTFREE_DIAGNOSTIC_METHOD,
     rcr_detection_source,
 )
 from cpr_person.cache import atomic_file, canonical_hash
 from cpr_baselines.scene_protocol import require_scene_run
+from cpr_baselines.comparison import comparison
 
 ROOT = Path(__file__).resolve().parent
 OUTPUTS_DIR = ROOT / "outputs"
@@ -28,6 +29,10 @@ MAIN_COLUMNS = [
     "Method",
     "Protocol",
     "CPR Supervision",
+    "Comparison Group",
+    "Retrieval Backbone",
+    "Image Views",
+    "Subject Selector",
     "ID-mAP",
     "ID-R@1",
     "ID-R@5",
@@ -77,7 +82,7 @@ def validate_evaluated_result(run, metrics, split_info):
     overall = metrics.get("overall", {})
     if "rcr_split_sha256" in split_info and run.get("split_sha256") != split_info["rcr_split_sha256"]:
         raise ValueError(f"Different RCR test split: {method}")
-    for key in MAIN_COLUMNS[3:]:
+    for key in MAIN_COLUMNS[7:]:
         if overall.get(key) is None:
             raise ValueError(f"Missing overall metric {key}: {method}")
         format_metric(overall[key])
@@ -206,6 +211,8 @@ def collect_results(*, root=None):
             print(f"Skipping unbound metrics: {run_method}; rerun evaluate.py --method {run_method}.")
             continue
         validate_evaluated_result(run, metrics, split_info)
+        if run.get("comparison") is not None and run["comparison"] != comparison(run_method):
+            raise ValueError(f"Different comparison metadata: {run_method}; rerun inference")
 
         if run.get("split") != "test" or run.get("data_protocol") != DATA_PROTOCOL:
             raise RuntimeError(f"Run is outside the RCR test protocol: {run_method}")
@@ -225,15 +232,15 @@ def collect_results(*, root=None):
                 raise ValueError("Tuned methods used different validation images")
             val_images = images
 
-        if method_dir.name in RCR_SCENE_CLIP_METHODS:
+        if method_dir.name in SHARED_ENCODER_METHODS:
             try:
                 identity = require_scene_run(run)
             except RuntimeError:
-                print(f"Skipping previous scene CLIP: {method_dir.name}")
+                print(f"Skipping previous shared encoder result: {method_dir.name}")
                 continue
             assets = run.get("assets_snapshot")
             if not isinstance(assets, dict):
-                raise ValueError(f"Missing shared CLIP asset snapshot: {run_method}")
+                raise ValueError(f"Missing shared SigLIP 2 asset snapshot: {run_method}")
             signature = (identity, assets.get("rcr_scene"))
             if scene_signature is not None and signature != scene_signature:
                 raise RuntimeError("Scene branches used different HF assets/runtime or gallery features")
@@ -292,11 +299,13 @@ def collect_results(*, root=None):
                 "group": group,
                 "supervision": supervision,
                 "protocol": protocol_label,
+                "comparison": comparison(method_id),
                 "metrics": metrics,
             }
         )
 
-    return results
+    present = {row["method_id"] for row in results}
+    return [row for row in results if comparison(row["method_id"])["alias_of"] not in present]
 
 
 def build_main_table(results):
@@ -308,6 +317,10 @@ def build_main_table(results):
         rows.append(
             {
                 "Method": result["method"],
+                "Comparison Group": result.get("comparison", {}).get("cohort", ""),
+                "Retrieval Backbone": result.get("comparison", {}).get("retrieval_backbone", ""),
+                "Image Views": result.get("comparison", {}).get("image_views", ""),
+                "Subject Selector": result.get("comparison", {}).get("selector", ""),
                 "Protocol": result["protocol"],
                 "CPR Supervision": result["supervision"],
                 "ID-mAP": format_metric(

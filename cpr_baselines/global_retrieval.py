@@ -1,4 +1,4 @@
-"""Four global baselines using native frozen HF CLIP and complete RCR splits."""
+"""Four global baselines using the shared frozen SigLIP 2 Base encoder and complete RCR splits."""
 
 import argparse
 import numpy as np
@@ -11,9 +11,9 @@ from benchmark_data import (
 )
 from cpr_person.cache import ROOT, resolve, atomic_file, atomic_json
 from .common import load_config, public_inputs
-from .clip_fusion import tune_clip_fusion, mix_early_scores, late_zscore
-from .scene_clip import (
-    load_scene_clip,
+from .fusion import tune_fusion, mix_early_scores, late_zscore
+from .scene_encoder import (
+    load_scene_encoder,
     gallery_fingerprint,
     gallery_features,
     text_features,
@@ -30,10 +30,11 @@ def run(cfg):
         "clip_image": "Image-only",
         "clip_text": "Text-only",
         "clip_early_fusion": "Early Fusion",
+        "siglip2_compose": "Compose (Early Fusion)",
         "clip_late_fusion": "Late Fusion",
     }
     if method not in modes:
-        raise ValueError("Expected global CLIP baseline")
+        raise ValueError("Expected global SigLIP 2 baseline")
     name = cfg["runtime"]["device"]
     device = (
         torch.device("cuda" if torch.cuda.is_available() else "cpu")
@@ -41,9 +42,9 @@ def run(cfg):
         else torch.device(name)
     )
     checkpoint = check_config(cfg["model"])
-    model, preprocess = load_scene_clip(checkpoint, device)
+    model, preprocess = load_scene_encoder(checkpoint, device)
     output = resolve(cfg["output"]["dir"])
-    if output != ROOT / "runs" / method:
+    if output != (ROOT / "runs" / method).resolve():
         raise ValueError("Expected canonical output directory")
     output.mkdir(parents=True, exist_ok=True)
     (output / "run.json").unlink(missing_ok=True)
@@ -52,7 +53,7 @@ def run(cfg):
     raw_queries = load_jsonl(qm)
     gallery, queries, index = public_inputs(load_jsonl(gm), raw_queries)
     selection = None
-    if method in {"clip_early_fusion", "clip_late_fusion"}:
+    if method in {"clip_early_fusion", "clip_late_fusion", "siglip2_compose"}:
         epsilon = (
             float(cfg["fusion"]["epsilon"]) if method == "clip_late_fusion" else None
         )
@@ -65,7 +66,7 @@ def run(cfg):
                 model, [q["text"] for q in qs], cfg["runtime"]["text_batch_size"]
             )
 
-        selection = tune_clip_fusion(
+        selection = tune_fusion(
             ROOT, cfg, output, device, validation, epsilon=epsilon
         )
     fp = gallery_fingerprint(checkpoint, gm, cfg["model"]["name"])
@@ -96,7 +97,7 @@ def run(cfg):
             )
             if method == "clip_text":
                 values = text_scores
-            elif method == "clip_early_fusion":
+            elif method in {"clip_early_fusion", "siglip2_compose"}:
                 values = mix_early_scores(
                     image_scores,
                     text_scores,
@@ -117,12 +118,12 @@ def run(cfg):
     run = {
         "execution": execution_identity(__file__),
         "method": method,
-        "display_name": "CLIP ViT-B/32 - " + modes[method],
+        "display_name": "SigLIP2 Base/16-256 - " + modes[method],
         "group": "Simple / Obvious Baselines",
         "cpr_supervision": "Val only" if selection else "No",
         "higher_is_better": True,
-        "scene_clip": model.identity,
-        "scene_clip_sha256": model.identity["assets_sha256"],
+        "shared_encoder": model.identity,
+        "shared_encoder_sha256": model.identity["assets_sha256"],
         "scene_sources": model.sources,
         "num_queries": len(queries),
         "num_gallery": len(gallery),

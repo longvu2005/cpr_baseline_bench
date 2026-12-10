@@ -35,7 +35,7 @@ from benchmark_progress import PhaseTracker, progress_bar  # noqa: E402
 from cpr_baselines.provenance import execution_identity
 from cpr_person.adapter import load_person_context, matching_metadata, manifest_identity
 from cpr_person.cache import feature_config_hash
-from cpr_person.detection import protocol_config, PROTOCOL_PATH
+from cpr_person.detection import PROTOCOL_PATH
 from cpr_person.detection import BoxCandidate
 from cpr_person.matching import aggregate_component_scores
 DEFAULT_CONFIG = Path(__file__).resolve().parent / "config.yaml"
@@ -685,9 +685,6 @@ def main() -> None:
     stage2_ckpt_for_cache = resolve_config_path(str(ckpt_cfg["stage2"]))
     stage2_cfg_for_cache = resolve_config_path(str(ckpt_cfg["stage2_config"]))
     base_clip_for_cache = resolve_config_path(str(ckpt_cfg["base_clip"]))
-    selector_for_cache = resolve_config_path(
-        str(protocol_config()["selector"]["checkpoint"])
-    )
     from cpr_person.reproduction import admit_word4per
     reproduction = admit_word4per(cfg, stage2_ckpt_for_cache, stage2_cfg_for_cache)
     cache_key, cache_fingerprint = build_cache_key(
@@ -699,7 +696,6 @@ def main() -> None:
             stage2_ckpt_for_cache,
             stage2_cfg_for_cache,
             base_clip_for_cache,
-            selector_for_cache,
         ],
     )
     cache_dir = output / "cache" / cache_key

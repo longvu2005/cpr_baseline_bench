@@ -27,7 +27,7 @@ def reporting_repo(tmp_path, monkeypatch, write_benchmark_views):
     files = ["build_tables.py", "run_baseline.py", "benchmark_data.py",
              "benchmark_progress.py", "prepare_data.py", "cpr_person/__init__.py",
              "cpr_person/protocol.py", "cpr_person/cache.py", "cpr_person/rcr_cache.py",
-             "cpr_baselines/__init__.py", "cpr_baselines/scene_protocol.py"]
+             "cpr_baselines/__init__.py", "cpr_baselines/scene_protocol.py", "cpr_baselines/comparison.py"]
     for name in files:
         target = tmp_path / name
         target.parent.mkdir(parents=True, exist_ok=True)

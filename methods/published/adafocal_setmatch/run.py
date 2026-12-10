@@ -1099,14 +1099,8 @@ def main() -> None:
     with tracker.phase("Load selector and official AdaFocal"):
         device = device_from(str(cfg["runtime"]["device"]))
 
-        selector_checkpoint = resolve_path(str(protocol_config()["selector"]["checkpoint"]))
-        if not selector_checkpoint.is_file():
-            raise FileNotFoundError(
-                f"Missing selector checkpoint: {rel(selector_checkpoint)}"
-            )
-        selector_sha = sha256_file(selector_checkpoint)
-        if selector_sha != str(cfg["selector"]["checkpoint_sha256"]):
-            raise RuntimeError("CLIP ViT-B/32 selector checkpoint checksum mismatch")
+        from cpr_person.localization import selector_assets
+        selector_assets(protocol_config()["selector"])
         oacir_checkout = ensure_clean_pinned_source(cfg)
         (
             adafocal,

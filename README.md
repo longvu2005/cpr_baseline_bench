@@ -36,13 +36,22 @@ and [additional scene/caption methods](docs/additional_baselines.md).
 Person methods consume the body boxes from RCR's completed BPJDet-S
 `bpjdet-body-head-v3` index. Set its path with `--rcr-detection-cache` or
 `CPR_RCR_DETECTION_CACHE`. The original index is read directly. Person methods
-share the CLIP Subject selector and Partial SetMatch. For the archived RCR
-CLIP-based protocol, pass its `cache/scene` with `--rcr-scene-cache` to reuse
-compatible native CLIP gallery globals.
-Scene methods use their native encoders; clip_image–clip_late_fusion, groundingdino_clipreid_set_text–reid_set_qwen_edit_proxy and retrieve_qwen25vl_rerank use the pinned
-frozen Hugging Face ViT-B/32 from the archived RCR CLIP protocol, including letterbox
-preprocessing and native text globals. The shared person selector retains RCR
-FAFA's separate OpenAI ViT-B/32 pipeline.
+share the frozen SigLIP2 Base/16-256 Subject selector and Partial SetMatch.
+All replaceable retrieval branches use `google/siglip2-base-patch16-256` at
+revision `3f9f96cb90da5dbc758b01813f2f6f1aee24c1ab`, matching current Proposed:
+768-dimensional native pooled features, FP32 inference, black letterbox 256,
+and complete instructions encoded in ordered 63-token blocks. This includes
+image/text/early/late fusion, body composition, rewrite/edit retrieval and
+hybrid semantic branches. `siglip2_compose` is an alias of the global early
+fusion method; count it once in comparisons. Existing CLI IDs containing
+`clip` remain stable.
+
+Published encoders tied to trained checkpoints retain their native architecture.
+Tables expose each retrieval backbone, image views and shared selector. Body-only
+baselines do not consume head features. Proposed with body/head/scene features
+requires a separate body-only ablation for a comparison with matched inputs.
+An optional `--rcr-scene-cache` reuses compatible current SigLIP2 globals;
+old CLIP scene caches and old result receipts are rejected.
 See [Kaggle execution](docs/kaggle.md) and [paper comparison requirements](docs/paper_protocol.md).
 
 reid_set_qwen_edit_proxy needs completed groundingdino_clipreid_set and qwen_image_edit_clip source runs. retrieve_qwen25vl_rerank needs completed groundingdino_clipreid_set_text. The configured

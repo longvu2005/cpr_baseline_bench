@@ -20,8 +20,10 @@ PROTOCOL_PATH = Path(__file__).with_name("protocol.yaml")
 
 def protocol_config():
     cfg = yaml.safe_load(PROTOCOL_PATH.read_text())
-    if "CPR_CLIP_SELECTOR_CHECKPOINT" in os.environ:
-        cfg["selector"]["checkpoint"] = os.environ["CPR_CLIP_SELECTOR_CHECKPOINT"]
+    from cpr_baselines.scene_protocol import checkpoint_path
+    cfg["selector"]["checkpoint"] = str(checkpoint_path(cfg["selector"]["checkpoint"]))
+    if cfg["selector"].get("calibration_receipt"):
+        cfg["selector"]["calibration_sha256"] = sha256_file(resolve(cfg["selector"]["calibration_receipt"]))
     return cfg
 
 

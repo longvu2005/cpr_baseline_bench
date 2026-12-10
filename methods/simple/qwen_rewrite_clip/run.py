@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""S7: frozen Qwen2.5-VL query rewrite followed by OpenAI CLIP ViT-B/32 retrieval.
+"""S7: frozen Qwen2.5-VL query rewrite followed by SigLIP2 Base/16-256 retrieval.
 
 For each canonical query, Qwen sees the complete query/reference scene plus the
 canonical query text and emits one target-image caption using one fixed prompt.
@@ -29,9 +29,9 @@ if str(ROOT) not in sys.path:
 
 from cpr_baselines.provenance import execution_identity
 from benchmark_data import manifest_file_fingerprint
-from cpr_baselines.scene_clip import gallery_features, gallery_fingerprint as build_clip_gallery_cache_fingerprint
+from cpr_baselines.scene_encoder import gallery_features, gallery_fingerprint as build_clip_gallery_cache_fingerprint
 from cpr_baselines.scene_protocol import check_config
-from cpr_baselines.scene_clip import load_scene_clip, verify_scene_clip, scene_identity, text_features as hf_text_features
+from cpr_baselines.scene_encoder import load_scene_encoder, verify_scene_encoder, scene_identity, text_features as hf_text_features
 from benchmark_data import manifest_image_digest
 from benchmark_progress import PhaseTracker, progress_bar  # noqa: E402
 
@@ -451,7 +451,7 @@ def text_feature_fingerprint(
         "rewrite_cache_sha256": sha256_file(cache_path),
         "rewrite_fingerprint_sha256": canonical_json_hash(rewrite_fingerprint_value),
         "clip_model_name": model_name,
-        "scene_clip": scene_identity(checkpoint),
+        "shared_encoder": scene_identity(checkpoint),
     }
 
 
@@ -494,7 +494,7 @@ def main() -> None:
             raise FileNotFoundError(
                 f"Missing CLIP checkpoint: {rel(clip_checkpoint)}. Run download_checkpoint.py first."
             )
-        actual_clip_hash = verify_scene_clip(clip_checkpoint, cfg["retriever"]["name"])
+        actual_clip_hash = verify_scene_encoder(clip_checkpoint, cfg["retriever"]["name"])
         tracker.log(
             f"qwen={cfg['mllm']['repo_id']}@{str(cfg['mllm']['revision'])[:12]} "
             f"clip={cfg['retriever']['name']}"
@@ -524,7 +524,7 @@ def main() -> None:
         tracker.log(f"rewritten_queries={len(captions):,} cache={rel(rewrite_cache)}")
 
     with tracker.phase("Load frozen HF CLIP retriever", str(cfg["retriever"]["name"])):
-        clip_model, preprocess = load_scene_clip(clip_checkpoint, device)
+        clip_model, preprocess = load_scene_encoder(clip_checkpoint, device)
 
     with tracker.phase("Prepare global gallery CLIP features"):
         gallery_cache = resolve_path(str(cfg["cache"]["gallery_features"]))
@@ -588,8 +588,8 @@ def main() -> None:
         run = {
             "execution": execution_identity(__file__),
             "method": METHOD_ID,
-            "scene_clip_sha256": actual_clip_hash,
-            "scene_clip": scene_identity(clip_checkpoint),
+            "shared_encoder_sha256": actual_clip_hash,
+            "shared_encoder": scene_identity(clip_checkpoint),
             "data_fingerprint": data_fingerprint,
             "image_provenance": {"gallery_image_content_sha256": manifest_image_digest(ROOT, gallery_manifest)},
             "display_name": str(cfg["display_name"]),

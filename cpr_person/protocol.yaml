@@ -1,18 +1,13 @@
 selector:
-  backend: openai_clip
-  model: ViT-B/32
-  source_commit: a1d071733d7111c9c014f024669f959182114e33
-  checkpoint: checkpoints/clip/ViT-B-32.pt
-  checkpoint_sha256: 40d365715913c9da98579312b702a82c18be219cc2a73407c4526f58eba950af
-  checkpoint_url: https://openaipublic.azureedge.net/clip/models/40d365715913c9da98579312b702a82c18be219cc2a73407c4526f58eba950af/ViT-B-32.pt
-  membership_threshold: 0.20
+  backend: siglip2
+  model: google/siglip2-base-patch16-256
+  revision: 3f9f96cb90da5dbc758b01813f2f6f1aee24c1ab
+  checkpoint: checkpoints/siglip2/base-patch16-256
+  membership_threshold: 0.05
   membership_margin: 0.03
   max_members_per_subject: 5
-  tokenize_truncate: true
-  tokenizer_packages:
-    ftfy: '6.3.1'
-    wcwidth: '0.2.13'
-  tokenizer_runtime_dir: checkpoints/clip/selector_tokenizer
+  calibration: val_subject_f1_frozen
+  calibration_receipt: cpr_person/selector_calibration.json
 image:
   orientation: stored_pixels_no_exif_transpose
   mode: RGB

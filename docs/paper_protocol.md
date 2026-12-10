@@ -20,7 +20,7 @@ For a paper comparison, match `run.json.split_sha256` to the Proposed test run
 and `validation_sha256` to its validation run or checkpoint selection record.
 The importer computes the same digest as RCR from the ordered samples, projected
 positives, images and head annotations. The baseline manifest also preserves its
-own ordered file hashes. Reimport the final export and rerun the v7 pipeline.
+own ordered file hashes. Reimport the final export and rerun the v9 pipeline.
 
 The baseline evaluator and RCR's `evaluate_rankings` are directly tested on
 synthetic full rankings with ties for both complete final splits, including
@@ -36,17 +36,37 @@ coarse/fine diagnostics are separate from final retrieval metrics.
 ## Comparison groups
 
 Use separate blocks in the paper for native scene systems and shared-person
-adapters. Person methods share predicted boxes and CLIP Subject memberships;
+adapters. Person methods share predicted boxes and SigLIP2 Subject memberships;
 they retain their own encoders and native pair scores. Published names with
 Partial SetMatch denote a benchmark adaptation. The proposed method's learned
 localizer is a method component; sharing detector boxes does not imply identical
 localization or equal training supervision with the proposed model.
 
-Early/late CLIP fusion, SigLIP2-Compose, groundingdino_clipreid_set_text, reid_set_qwen_edit_proxy, per_person_clip_compose_setmatch, retrieve_qwen25vl_rerank and Instruct-ReID select parameters on complete val.
-All eight use the Proposed default `checkpoint_score = (Full-mAP + Macro-Full-mAP) / 2`.
+Replaceable retrieval branches and all common selectors now share the pinned
+SigLIP2 Base/16-256 checkpoint and exact native Proposed feature policy.
+The table records `Comparison Group`, `Retrieval Backbone`, `Image Views` and
+`Subject Selector`; native trained encoders are separate from shared-backbone
+comparisons. Global early fusion and `siglip2_compose` are aliases, not two
+independent baselines. The selector cap is five. A single threshold/margin pair
+is calibrated on complete VAL using the recorded 54-trial Subject-F1 grid,
+then frozen and shared across every person method. The objective averages
+query-mean F1 and equal-case mean F1. One-to-one head/body geometry provides
+localization labels on VAL only; inference still consumes body pixels only.
+The calibration receipt binds the original VAL images, split, model and code.
+All person rows are `Val only`; native retrieval weights remain frozen.
+
+For an architecture comparison against Proposed, run a Proposed body-only
+ablation with the same detector index, original body crops, backbone, split,
+training/checkpoint-selection budget and evaluator. Proposed full additionally
+uses head and scene evidence and must be labelled accordingly. This repository
+does not alter or train the Proposed model in the reference repository. A frozen
+body baseline and a trained full Proposed row do not isolate architecture.
+
+Early/late SigLIP2 fusion, SigLIP2-Compose, groundingdino_clipreid_set_text, reid_set_qwen_edit_proxy, per_person_clip_compose_setmatch, retrieve_qwen25vl_rerank and Instruct-ReID select parameters on complete val.
+These retrieval/calibration searches, separate from the shared selector F1 search, use the Proposed default `checkpoint_score = (Full-mAP + Macro-Full-mAP) / 2`.
 Each candidate is scored on the complete eligible validation gallery. Candidate grids
 and tie rules remain method-specific. Report Proposed as train + val, including
-its checkpoint and calibration search. Other defaults are predeclared. If any predeclared prompt, cap, checkpoint or
+its checkpoint and calibration search. Other defaults are predeclared. The shared selector receipt is copied into every person run. If any predeclared prompt, cap, checkpoint or
 adapter setting was actually chosen using RCR val in earlier experiments,
 report that validation use truthfully. No test metric or example may select
 settings or the subset of methods reported as the final comparison.

@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from cpr_person.cache import resolve
-from .common import compose_linear, load_source_file
+from .common import load_source_file
 
 
 def dtype_for(cfg, device):
@@ -11,36 +11,6 @@ def dtype_for(cfg, device):
         return torch.float32
     return {"fp16": torch.float16, "bf16": torch.bfloat16,
             "fp32": torch.float32}[cfg["runtime"]["dtype"]]
-
-
-class SigLIPCompose:
-    def __init__(self, cfg, device):
-        import torch
-        from transformers import AutoModel, AutoProcessor
-        self.torch, self.cfg, self.device = torch, cfg, device
-        self.dtype = dtype_for(cfg, device)
-        path = str(resolve(cfg["assets"]["encoder"]["path"]))
-        self.model = AutoModel.from_pretrained(path, torch_dtype=self.dtype, local_files_only=True).to(device).eval()
-        self.processor = AutoProcessor.from_pretrained(path, local_files_only=True)
-
-    def images(self, images):
-        values = self.processor(images=images, return_tensors="pt")["pixel_values"].to(self.device, self.dtype)
-        with self.torch.inference_mode():
-            return self.model.get_image_features(pixel_values=values).float().cpu().numpy()
-
-    def texts(self, texts):
-        limit = int(self.cfg["composition"]["max_text_tokens"])
-        if not 1 <= limit <= self.model.config.text_config.max_position_embeddings:
-            raise ValueError("SigLIP2 text limit exceeds the checkpoint's position embedding size")
-        tokens = self.processor(text=texts, padding="max_length", max_length=limit,
-                                truncation=True, return_tensors="pt")
-        tokens = {key: value.to(self.device) for key, value in tokens.items()}
-        with self.torch.inference_mode():
-            return self.model.get_text_features(**tokens).float().cpu().numpy()
-    def queries(self, images, texts, reference_features=None):
-        features = self.texts(texts)
-        refs = self.images(images) if reference_features is None else reference_features
-        return compose_linear(refs, features, float(self.cfg["composition"]["alpha"]))
 
 
 class GMECompose:
@@ -128,8 +98,6 @@ class QwenGenerator:
 
 def build_backend(cfg, device):
     backend = cfg["backend"]
-    if backend == "siglip2":
-        return SigLIPCompose(cfg, device)
     if backend == "gme":
         return GMECompose(cfg, device)
     from .published import ContextI2W, FTI4CIR, SEARLE

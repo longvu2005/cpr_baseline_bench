@@ -56,12 +56,9 @@ checkpoints/**/prepared.json
 checkpoints/**/runtime_assets_ready.json
 checkpoints/**/.cache/
 checkpoints/fafa/runtime_cache/
-checkpoints/clip/selector_tokenizer/
-checkpoints/clip/.selector-tokenizer/
-checkpoints/clip/.clip-prepare/
 
 # Isolated Python environments used by run_baseline.py
 .baseline_venvs/
 
-checkpoints/clip/hf-vit-base-patch32/
+checkpoints/siglip2/base-patch16-256/
 checkpoints/lincir/hf/
