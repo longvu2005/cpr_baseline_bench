@@ -52,7 +52,7 @@ def import_shared(source_root, gallery_manifest, query_manifest=None, *, cfg=Non
     cache = StageCache("detections", fp, read_roots=[source_root])
     d = load_detections(cache,len(gallery))
     if d is None:
-        raise ValueError("No equivalent verified shared detections; legacy/DINOv3 tensors are not converted by shape")
+        raise ValueError("No verified projection matching the configured RCR BPJDet-S index")
     destination = cache.directory / "persons.npz"
     if d.path != destination:
         with atomic_file(destination) as output, d.path.open("rb") as source:

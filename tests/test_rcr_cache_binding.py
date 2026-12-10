@@ -9,6 +9,7 @@ from cpr_person.cache import sha256_file
 from cpr_person.detection import bind_rcr_images
 from cpr_person.protocol import IMAGE_BINDINGS, rcr_detection_source
 from cpr_person import PROTOCOL_VERSION
+from cpr_person.rcr_cache import RCR_DETECTION_LAYOUT, RCR_DETECTION_SOURCE, RCR_DETECTOR
 
 
 def images(tmp_path, count=3):
@@ -40,10 +41,11 @@ def test_build_time_digests_are_still_verified(tmp_path):
 
 def test_run_alignment_accepts_only_declared_bindings():
     def provenance(**source):
-        base = {"layout": "person-detections-v1", "index_sha256": "a" * 64,
+        base = {"layout": RCR_DETECTION_LAYOUT, "source": RCR_DETECTION_SOURCE, "index_sha256": "a" * 64,
                 "cache_id": "b" * 64, "gallery_ids_sha256": "c" * 64}
         return {"version": PROTOCOL_VERSION, "detections_fingerprint": {
-            "protocol": {"backend": "rcr_detection_cache"}, "rcr_cache": {**base, **source}}}
+            "protocol": {**RCR_DETECTOR, "backend": "rcr_detection_cache", "text_prompt": "person"},
+            "rcr_cache": {**base, **source}}}
 
     for binding in IMAGE_BINDINGS:
         assert rcr_detection_source(provenance(image_binding=binding)) is not None

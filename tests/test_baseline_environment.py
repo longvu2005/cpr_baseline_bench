@@ -64,7 +64,7 @@ class EnvironmentTests(unittest.TestCase):
 
     def test_interrupted_venv_repaired_and_marker_reused(self):
         with tempfile.TemporaryDirectory() as folder:
-            root = Path(folder)
+            root = Path(folder).resolve()
             req = root / "requirements.txt"
             req.write_text("\n", encoding="utf-8")
             directory, executable = _method_env(root, "imagine_seek")

@@ -680,7 +680,7 @@ def prepare_person_branch(*, cfg, config_path, gallery_manifest, query_manifest,
         if device.type == "cuda":
             torch.cuda.empty_cache()
     if text_free:
-        d = get_detections(gallery, gallery_manifest, device, require_cache=require_cache)
+        d = get_detections(gallery, gallery_manifest, require_cache=require_cache)
         person = PersonContext(d, Localization([], {}, {}, None), gallery, queries)
     else:
         person = load_person_context(gallery, queries, gallery_manifest, query_manifest, device,

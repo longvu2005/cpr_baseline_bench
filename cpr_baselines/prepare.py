@@ -11,7 +11,7 @@ import urllib.request
 from pathlib import Path
 
 from cpr_person.cache import atomic_json, canonical_hash, read_json, resolve, sha256_file
-from .common import load_config
+from .common import load_config, seed_runtime
 
 
 class ExternalCheckpointUnavailable(RuntimeError):
@@ -157,10 +157,8 @@ def validate_prepared(cfg):
 def prepare(cfg, force=False):
     if cfg.get("person_protocol"):
         from .person_cache import require_shared_context
-        # Consume the already computed canonical detector/selector cache. The
-        # captioner needs newer Transformers than the fixed detector runtime.
-        # Never recompute shared grounding under the captioner's dependency set.
-        require_shared_context(cfg, "cpu")
+        # Match the selector device used in native caption inference.
+        require_shared_context(cfg, str(seed_runtime(cfg["runtime"])))
     marker_path = resolve(cfg["prepared_marker"])
     if not force:
         try:

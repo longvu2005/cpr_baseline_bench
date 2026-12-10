@@ -2,7 +2,7 @@
 
 Official language-instructed fusion encoder, neutral gallery instruction and unnormalized native negative-squared-Euclidean scoring are retained. The predeclared unmatched distance cutoff is explicitly uncalibrated; optional independent calibration is checkpoint-bound.
 
-The shared CPR adapter supplies Grounding DINO detections, identical ordered crops,
+The shared CPR adapter supplies ordered RCR BPJDet-S body boxes and crops,
 CLIP ViT-B/32 Hungarian anchors with disjoint member expansion, explicitly flagged
 full-image fallbacks, and rectangular Partial SetMatch with mean aggregation.
 This is a benchmark adaptation of native representation/scoring. No evaluation

@@ -3,7 +3,7 @@
 
 This stage runs after method requirements are installed. It downloads the
 released FAFA checkpoint, pins the official source checkout, prepares the
-OpenAI CLIP selector and official Grounding DINO detector, and pre-warms the
+OpenAI CLIP selector, checks the RCR detection index, and pre-warms the
 exact LAVIS/Transformers runtime assets used to construct the official model.
 Inference then runs with the same repository-local cache in offline mode.
 """
@@ -282,9 +282,7 @@ def prepare(config_path: Path, force: bool) -> None:
     tracker.advance("Prepare released FAFA checkpoint")
     download_fafa_checkpoint(resolve_path(str(ckpt["path"])), force)
 
-    tracker.advance("Prepare official Grounding DINO source, checkpoint and runtime")
-    # Separate HF caches must be initialized in separate processes: changing
-    # HF_HOME after transformers is imported does not update its cache constants.
+    tracker.advance("Check the RCR index and prepare the shared CLIP selector")
     prepare_shared(force)
 
     tracker.advance("Pre-warm FAFA/LAVIS runtime assets")

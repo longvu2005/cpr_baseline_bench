@@ -2,7 +2,7 @@
 """P9: AdaFocal + SetMatch.
 
 Main-table adaptation:
-  * shared Grounding DINO person detections (no GT boxes)
+  * shared RCR BPJDet-S body boxes
   * CLIP ViT-B/32 + Hungarian for subject -> predicted query-person anchor
   * official AdaFocal scalar query branch on full reference image + predicted bbox
   * official AdaFocal target branch on detected gallery-person crops
@@ -1300,7 +1300,7 @@ def main() -> None:
                 "checkpoint_load_info": checkpoint_load_info,
             },
             "query_anchor": {
-                "source": "shared Grounding DINO predicted person boxes",
+                "source": "shared RCR BPJDet-S body boxes",
                 "selector": cfg["selector"]["name"],
                 "assignment": cfg["selector"]["assignment"],
                 "gt_box_used": False,

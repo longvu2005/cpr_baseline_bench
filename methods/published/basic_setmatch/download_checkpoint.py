@@ -27,7 +27,6 @@ if str(ROOT) not in sys.path:
 from benchmark_progress import PhaseTracker  # noqa: E402
 
 from cpr_person.adapter import prepare_shared
-from cpr_person.rcr_cache import rcr_index_path
 from cpr_person.detection import protocol_config
 DEFAULT_CONFIG = Path(__file__).resolve().parent / "config.yaml"
 
@@ -392,7 +391,6 @@ def write_marker(
     preset: dict[str, Any],
     model_cache_files: list[dict[str, Any]],
     selector_info: dict[str, Any],
-    detector_info: dict[str, Any],
 ) -> Path:
     marker_path = resolve_path(str(cfg["runtime_assets"]["prepared_marker"]))
     cache_root = resolve_path(str(cfg["runtime_assets"]["basic_model_cache_root"]))
@@ -414,10 +412,6 @@ def write_marker(
         "selector": {
             "path": rel(resolve_path(str(cfg["runtime_assets"]["selector"]["path"]))),
             **selector_info,
-        },
-        "detector": {
-            "path": rel(resolve_path(str(cfg["runtime_assets"]["detector"]["path"]))),
-            **detector_info,
         },
     }
     marker_path.parent.mkdir(parents=True, exist_ok=True)
@@ -443,17 +437,12 @@ def main() -> None:
     tracker.advance("Prepare official BASIC CLIP model cache")
     preset, model_cache_files = prepare_basic_model_cache(cfg, checkout, args.force)
 
-    tracker.advance("Prepare benchmark detector and query-person selector")
+    tracker.advance("Check the RCR index and prepare the shared CLIP selector")
     prepare_shared(args.force)
     shared = protocol_config()
     cfg["runtime_assets"]["selector"]["path"] = shared["selector"]["checkpoint"]
-    cfg["runtime_assets"]["detector"]["path"] = str(
-        rcr_index_path() or resolve_path(shared["detector"]["checkpoint"])
-    )
     selector_path = resolve_path(shared["selector"]["checkpoint"])
-    detector_path = resolve_path(cfg["runtime_assets"]["detector"]["path"])
     selector_info = {"size": selector_path.stat().st_size, "sha256": sha256_file(selector_path)}
-    detector_info = {"size": detector_path.stat().st_size, "sha256": sha256_file(detector_path)}
 
     tracker.advance("Write reproducibility marker")
     write_marker(
@@ -463,7 +452,6 @@ def main() -> None:
         preset,
         model_cache_files,
         selector_info,
-        detector_info,
     )
     tracker.finish()
 

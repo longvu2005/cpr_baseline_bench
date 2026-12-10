@@ -231,14 +231,12 @@ def test_openai_selector_matches_pretrained_crop_and_text_features(tmp_path):
 
 
 def test_actual_selector_worker_and_warm_cache_match_direct_selector(
-    tmp_path, monkeypatch
+    tmp_path, monkeypatch, rcr_detection_index,
 ):
     import json
-    import torch
     from cpr_person.cache import canonical_hash, sha256_file
     from cpr_person.detection import get_detections, protocol_config
     from cpr_person.localization import ClipSelector, localize_queries, get_localization
-    from cpr_person.rcr_cache import _rcr_cache_id, RCR_DETECTOR
 
     paths = pictures(tmp_path)
     gallery = [
@@ -270,24 +268,13 @@ def test_actual_selector_worker_and_warm_cache_match_direct_selector(
     for manifest, rows in ((gm, gallery), (qm, queries)):
         manifest.write_text("".join(json.dumps(r) + "\n" for r in rows))
     # Geometry is a fixture; only CLIP weights and the actual selector worker run here.
-    index = {
-        "layout": "person-detections-v1",
-        "prompt": "person",
-        "detector": RCR_DETECTOR,
-        "image_ids": ["0", "1"],
-        "image_content_sha256": [sha256_file(p) for p in paths[:2]],
-        "image_sizes": torch.tensor([Image.open(p).size for p in paths[:2]]),
-        "offsets": torch.tensor([0, 2, 2]),
-        "boxes_pixel": torch.tensor(
-            [[-2.5, 0.5, 68.5, 37.5], [70.5, 0.0, 140.5, 38.5]]
-        ),
-    }
-    index["cache_id"] = _rcr_cache_id(index)
-    source = tmp_path / "index.pt"
-    torch.save(index, source)
-    monkeypatch.setenv("CPR_RCR_DETECTION_CACHE", str(source))
+    rcr_detection_index(
+        ["0", "1"], [[-2.5, 0.5, 68.5, 37.5], [70.5, 0.0, 140.5, 38.5]],
+        [0, 2, 2], sizes=[Image.open(p).size for p in paths[:2]],
+        hashes=[sha256_file(p) for p in paths[:2]],
+    )
     monkeypatch.setenv("CPR_SHARED_CACHE_ROOT", str(tmp_path / "shared"))
-    detections = get_detections(gallery, gm, "cpu")
+    detections = get_detections(gallery, gm)
     cfg = protocol_config()["selector"]
     direct = ClipSelector(cfg, "cpu")
     expected, stats = localize_queries(queries, gallery, detections, cfg, direct)

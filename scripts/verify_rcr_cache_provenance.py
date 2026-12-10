@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""Compare every legacy cache tensor with real frozen-model outputs before binding images."""
+"""Compare the RCR cache with frozen-model outputs before binding image digests."""
 from __future__ import annotations
 
 import argparse
+from contextlib import chdir
 from pathlib import Path
 import sys
 
@@ -26,23 +27,28 @@ def verify_copy(index, paths, forward, source, destination, kind, runtime):
     tolerance = {"rtol": 1e-5, "atol": 1e-5 if kind == "scene" else 1e-4}
     for i, path in enumerate(paths):
         if kind == "scene":
-            expected = index["global_features"][i].numpy()
+            expected = (index["global_features"][i].numpy(),)
         else:
             with Image.open(path) as image:
                 if tuple(index["image_sizes"][i].tolist()) != image.size:
                     raise ValueError("Detection image dimensions differ")
             a, b = index["offsets"][i : i + 2].tolist()
-            expected = index["boxes_pixel"][a:b].numpy()
-        actual = np.asarray(forward(path))
-        if actual.shape != expected.shape or not np.isfinite(actual).all():
-            raise ValueError(f"Native {kind} tensor shape/values differ: {path}")
-        try:
-            np.testing.assert_allclose(actual, expected, **tolerance)
-        except AssertionError as error:
-            raise ValueError(
-                f"Native {kind} tensor differs; do not bind this cache to these images: {path}"
-            ) from error
-        maximum = max(maximum, float(np.abs(actual - expected).max(initial=0)))
+            expected = tuple(index[key][a:b].numpy()
+                             for key in ("boxes_pixel", "head_boxes_pixel", "head_valid"))
+        output = forward(path)
+        actual_tensors = (output,) if kind == "scene" else output
+        for values, cached in zip(actual_tensors, expected, strict=True):
+            actual = np.asarray(values)
+            if actual.shape != cached.shape or not np.isfinite(actual).all():
+                raise ValueError(f"Native {kind} tensor shape/values differ: {path}")
+            try:
+                if cached.dtype == np.bool_:
+                    np.testing.assert_array_equal(actual, cached)
+                else:
+                    np.testing.assert_allclose(actual, cached, **tolerance)
+                    maximum = max(maximum, float(np.abs(actual - cached).max(initial=0)))
+            except AssertionError as error:
+                raise ValueError(f"Native {kind} tensor differs from the cache: {path}") from error
     if (
         hashes != [sha256_file(path) for path in paths]
         or sha256_file(source) != source_hash
@@ -81,9 +87,7 @@ def main():
     import torch
     from PIL import Image
     from rcr.common.data import load_rcr_inputs
-    from rcr.common.detection import detect_persons
     from cpr_person.rcr_cache import read_rcr_index
-    from cpr_person.detection import protocol_config
     from cpr_baselines.provenance import execution_identity
     from cpr_baselines.scene_protocol import checkpoint_path, assets, MODEL, REVISION
     from cpr_baselines.scene_worker import encode
@@ -91,7 +95,7 @@ def main():
     data = load_rcr_inputs(args.rcr_final_dir, args.image_root)
     paths = [data.image_path(image_id) for image_id in data.gallery_ids]
     if args.detections:
-        from transformers import AutoProcessor, AutoModelForZeroShotObjectDetection
+        from rcr.common import bpjdet
 
         source = (
             args.detections / "index.pt"
@@ -102,33 +106,16 @@ def main():
         if index["image_ids"] != data.gallery_ids:
             raise ValueError("Detection gallery order differs")
         cfg = index["detector"]
-        revision = cfg.get("revision", protocol_config()["detector"]["revision"])
-        processor = AutoProcessor.from_pretrained(cfg["model"], revision=revision)
-        model = (
-            AutoModelForZeroShotObjectDetection.from_pretrained(
-                cfg["model"], revision=revision
-            )
-            .float()
-            .to(args.device)
-            .eval()
-        )
+        if index["source"] != {"commit": bpjdet.REVISION, "weights_sha256": bpjdet.SHA256}:
+            raise ValueError("Use the same BPJDet-S source and weights as the packed index")
+        bpjdet.validate_config(cfg)
+        with chdir(args.rcr_repo.resolve()):
+            model = bpjdet.load_model(args.device)
 
         @torch.inference_mode()
         def forward(path):
             with Image.open(path) as image:
-                return (
-                    detect_persons(
-                        model,
-                        processor,
-                        image.convert("RGB"),
-                        args.device,
-                        cfg["threshold"],
-                        cfg["text_threshold"],
-                    )
-                    .float()
-                    .cpu()
-                    .numpy()
-                )
+                return bpjdet.detect_persons(model, image.convert("RGB"), args.device, cfg)
 
         print(
             verify_copy(
@@ -138,11 +125,11 @@ def main():
                 source,
                 args.output / "detections/index.pt",
                 "detections",
-                {**execution_identity(__file__), "revision": revision},
+                {**execution_identity(__file__), "detector_source": index["source"]},
             ),
             flush=True,
         )
-        del model, processor
+        del model
         gc.collect()
         if torch.cuda.is_available():
             torch.cuda.empty_cache()

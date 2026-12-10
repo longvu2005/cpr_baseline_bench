@@ -180,13 +180,13 @@ def test_packed_detection_cache_projects_identical_rcr_fafa_geometry(
         path = tmp_path / f"{i}.png"
         Image.new("RGB", (27, 19), ("red", "blue")[i]).save(path)
         images.append(path)
-    values = iter(
-        [
-            torch.tensor([[-2.5, 0.5, 15.25, 20.75], [10.5, 2.0, 28.5, 18.5]]),
-            torch.empty(0, 4),
-        ]
-    )
-    monkeypatch.setattr(detection, "detect_persons", lambda *args: next(values))
+    values = iter([
+        (torch.tensor([[-2.5, 0.5, 15.25, 20.75], [10.5, 2.0, 28.5, 18.5]]),
+         torch.tensor([[1.0, 1.0, 4.0, 6.0], [0.0, 0.0, 0.0, 0.0]]),
+         torch.tensor([True, False])),
+        (torch.empty(0, 4), torch.empty(0, 4), torch.empty(0, dtype=torch.bool)),
+    ])
+    monkeypatch.setattr(detection.bpjdet, "detect_persons", lambda *args: next(values))
     source = tmp_path / "rcr-detections"
     detection.build_detection_cache(
         ["a", "b"], images, source, RCR_DETECTOR, model=torch.nn.Identity()
@@ -207,7 +207,7 @@ def test_packed_detection_cache_projects_identical_rcr_fafa_geometry(
     gm.write_text("".join(json.dumps(row) + "\n" for row in gallery))
     monkeypatch.setenv("CPR_RCR_DETECTION_CACHE", str(source))
     monkeypatch.setenv("CPR_SHARED_CACHE_ROOT", str(tmp_path / "shared"))
-    got = get_detections(gallery, gm, "cpu")
+    got = get_detections(gallery, gm)
     for actual, wanted in zip(got.candidates(), expected):
         assert [
             {"box": list(c.box), "score": c.score, "fallback": c.fallback}
@@ -217,11 +217,17 @@ def test_packed_detection_cache_projects_identical_rcr_fafa_geometry(
 
 
 def test_fafa_text_routing_matches_proposed_on_real_rcr_samples():
-    """Full real-split text parity against a live RCR Proposed checkout."""
-    pytest.importorskip("torch")
+    """Full real-split text parity with the preserved RCR FAFA implementation."""
     import json
     from cpr_person.fafa_text import subject_conditions
-    from rcr.proposed.cache.native import subject_conditions as expected
+    from test_rcr_protocol_parity import rcr_functions
+
+    source = RCR / "archive" / "siglip2-subject-aligned"
+    if not (source / "src/rcr/proposed/cache/native.py").is_file():
+        source = RCR
+    if not (source / "src/rcr/proposed/cache/native.py").is_file():
+        pytest.skip("The RCR checkout does not include the archived FAFA text policy")
+    (expected,) = rcr_functions(source, "proposed/cache/native.py", "subject_conditions")
 
     final = Path(os.environ.get("CPR_TEST_RCR_FINAL", str(RCR / "dataset/data/final")))
     sample_path = final / "samples.jsonl"

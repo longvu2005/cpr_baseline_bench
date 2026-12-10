@@ -69,12 +69,15 @@ def write_result(root, method="lincir", provenance=None):
 
 
 def shared_provenance(root):
+    from cpr_person.rcr_cache import RCR_DETECTION_LAYOUT, RCR_DETECTION_SOURCE, RCR_DETECTOR
+
     fingerprint = manifest_fingerprint(root)
     detection = {"adapter_version": PROTOCOL_VERSION,
                  "gallery_manifest_sha256": fingerprint["gallery_sha256"],
                  "gallery_image_content_sha256": "a" * 64,
-                 "protocol": {"backend": "rcr_detection_cache", "threshold": 0.30, "text_threshold": 0.25},
-                 "rcr_cache": {"layout": "person-detections-v1", "image_binding": "rcr_ids_and_image_sizes", "index_sha256": "1" * 64,
+                 "protocol": {**RCR_DETECTOR, "backend": "rcr_detection_cache", "text_prompt": "person"},
+                 "rcr_cache": {"layout": RCR_DETECTION_LAYOUT, "source": RCR_DETECTION_SOURCE,
+                               "image_binding": "rcr_ids_and_image_sizes", "index_sha256": "1" * 64,
                                "cache_id": "2" * 64, "gallery_ids_sha256": "3" * 64}}
     boxes = "b" * 64
     return {"version": PROTOCOL_VERSION, "detections_fingerprint": detection,

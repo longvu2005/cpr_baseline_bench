@@ -47,7 +47,6 @@ from cpr_person.matching import score_feature_sets
 DEFAULT_CONFIG = Path(__file__).resolve().parent / "config.yaml"
 METHOD_ID = "instruct_reid_setmatch"
 ADAPTER_VERSION = "2026-10-12-shared-person-v1"
-DETECTION_CACHE_SCHEMA = 1
 SELECTOR_CACHE_SCHEMA = 1
 GALLERY_FEATURE_CACHE_SCHEMA = 1
 QUERY_FEATURE_CACHE_SCHEMA = 1

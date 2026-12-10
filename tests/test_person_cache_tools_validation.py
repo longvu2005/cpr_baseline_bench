@@ -1,4 +1,3 @@
-import ast
 import json
 from pathlib import Path
 
@@ -7,9 +6,7 @@ import pytest
 from PIL import Image
 
 from cpr_person.adapter import load_person_context
-from cpr_person.cache import canonical_hash
 from cpr_person.cache_tools import import_shared, inspect_roots
-from cpr_person.detection import Detections
 from cpr_person.validation import ensure_separate_queries
 from cpr_person.calibration import freeze, apply_instruct_calibration
 from cpr_person.localization import get_localization
@@ -54,23 +51,6 @@ def test_validation_rejects_relabelled_eval_inputs(toy_protocol,tmp_path):
     ensure_separate_queries(qm,val)
 
 
-def test_worker_recovers_only_checksummed_ordered_prefix(tmp_path):
-    # Exercise the real worker recovery code without importing torch/models.
-    source=Path(__file__).resolve().parents[1]/"cpr_person/worker.py"
-    tree=ast.parse(source.read_text());names={"recover_prefix","rows_to_detections"}
-    module=ast.Module(body=[n for n in tree.body if getattr(n,"name",None) in names],type_ignores=[])
-    env={"np":np,"json":json,"Detections":Detections,"canonical_hash":canonical_hash}
-    exec(compile(module,str(source),"exec"),env)
-    row={"image_id":"a","size":[10,10],"boxes":[[0,0,10,10]],"scores":[-1],"fallback":[True]}
-    encoded=json.dumps({**row,"sha256":canonical_hash(row)})+"\n"
-    journal=tmp_path/"partial.jsonl";journal.write_text(encoded+'{"truncated"')
-    assert env["recover_prefix"](journal,[{"image_id":"a"},{"image_id":"b"}], {"protocol": {"backend": "huggingface_grounding_dino", "threshold": .3}})==[row]
-    assert journal.read_text()==encoded
-    broken={**row,"scores":[.4]}
-    journal.write_text(json.dumps({**broken,"sha256":canonical_hash(broken)})+"\n")
-    assert env["recover_prefix"](journal,[{"image_id":"a"}], {"protocol": {"backend": "huggingface_grounding_dino", "threshold": .3}})==[]
-
-
 def test_external_unmatched_calibration_is_fixed_and_checkpoint_bound(toy_protocol,tmp_path):
     cfg,gallery,queries,gm,qm,calls,selector=toy_protocol
     external=tmp_path/"external.png";Image.new("RGB",(10,10),"black").save(external)
@@ -78,7 +58,7 @@ def test_external_unmatched_calibration_is_fixed_and_checkpoint_bound(toy_protoc
     eg.write_text(json.dumps({"image_id":"external","path":str(external)})+"\n")
     eq.write_text(json.dumps({"image_id":"external","subjects":[{"select_text":"new","modify_text":"new"}]})+"\n")
     values=tmp_path/"external-scores.npy";np.save(values,np.array([-1.,-4.,-9.]))
-    marker=tmp_path/"calibration.json";checkpoint=Path(cfg["detector"]["checkpoint"])
+    marker=tmp_path/"calibration.json";checkpoint=Path(cfg["selector"]["checkpoint"])
     artifact=freeze(values,eq,eg,checkpoint,"native-commit","independent-dataset",marker,
                     benchmark_queries=qm,benchmark_gallery=gm)
     native={"source":{"commit":"native-commit"},"setmatch":{"unmatched_calibration":str(marker)}}
@@ -94,7 +74,7 @@ def test_calibration_refuses_eval_images(toy_protocol,tmp_path):
     eq=tmp_path/"external-queries.jsonl"
     eq.write_text(json.dumps({"image_id":"other","subjects":[{"select_text":"new","modify_text":"new"}]})+"\n")
     scores=tmp_path/"pairs.npy";np.save(scores,np.array([-2.]))
-    with pytest.raises(ValueError):freeze(scores,eq,gm,Path(cfg["detector"]["checkpoint"]),"commit","external",
+    with pytest.raises(ValueError):freeze(scores,eq,gm,Path(cfg["selector"]["checkpoint"]),"commit","external",
         tmp_path/"b.json",benchmark_queries=qm,benchmark_gallery=gm)
 
 
@@ -110,7 +90,7 @@ def test_calibration_refuses_renamed_copies_of_eval_images(toy_protocol, tmp_pat
     values = tmp_path / "pairs.npy"
     np.save(values, np.array([-1., -2.]))
     with pytest.raises(ValueError, match="benchmark evaluation/validation images"):
-        freeze(values, eq, eg, Path(cfg["detector"]["checkpoint"]), "commit", "external",
+        freeze(values, eq, eg, Path(cfg["selector"]["checkpoint"]), "commit", "external",
                tmp_path / "calibration.json", benchmark_queries=qm, benchmark_gallery=gm)
 
 

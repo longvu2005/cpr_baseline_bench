@@ -2,7 +2,7 @@
 """Prepare all S9 external artifacts by delegating to S5 and S8.
 
 S9 introduces no new checkpoints beyond its two source branches:
-- S5: Grounding DINO + CLIP-ReID - Set
+- S5: CLIP-ReID Subject Set with RCR BPJDet-S body boxes
 - S8: Qwen-Image-Edit-2509 + CLIP ViT-B/32
 
 This preparer simply runs the method-local checkpoint preparers for both baselines

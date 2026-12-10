@@ -175,6 +175,7 @@ def test_group_dual_and_shortage_membership_match_rcr_fafa(tmp_path, spread, leg
     """Hungarian anchors, cap 5, disjoint extras, fallbacks and padding vs RCR."""
     from cpr_person.detection import Detections, crop_person, protocol_config, read_rgb
     from cpr_person.localization import localize_queries, validate_localization
+    from cpr_person.rcr_cache import RCR_DETECTION_LAYOUT
 
     select_rcr, choose_boxes = rcr_functions(
         legacy_rcr, "baselines/fafa_adapter.py", "select_subject_members", "choose_boxes")
@@ -201,7 +202,8 @@ def test_group_dual_and_shortage_membership_match_rcr_fafa(tmp_path, spread, leg
     detections = Detections(
         np.asarray(offsets, np.int64), np.asarray(boxes, np.float32),
         np.where(flags, -1.0, 1.0).astype(np.float32), np.asarray(flags, bool),
-        np.asarray(sizes, np.int64), {"protocol": {"backend": "rcr_detection_cache"}})
+        np.asarray(sizes, np.int64), {"protocol": {"backend": "rcr_detection_cache"},
+                                     "rcr_cache": {"layout": RCR_DETECTION_LAYOUT}})
     detections.validate(len(gallery))
     queries = []
     for i in range(len(gallery)):

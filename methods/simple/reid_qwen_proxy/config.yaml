@@ -54,7 +54,6 @@ runtime:
   num_workers: 4
 cache:
   validation:
-    reid_detections: runs/reid_set_qwen_edit_proxy/cache/val_person_detections.npz
     reid_features: runs/reid_set_qwen_edit_proxy/cache/val_person_features.npy
     reid_scores: runs/reid_set_qwen_edit_proxy/cache/val_reid_set_scores.npy
     proxy_edited_queries_dir: runs/reid_set_qwen_edit_proxy/cache/val_proxy_edited_queries

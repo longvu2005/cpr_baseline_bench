@@ -58,18 +58,20 @@ each score branch over the split gallery with the reference image excluded.
 
 ## Detection and crop convention
 
-Use the `index.pt` produced by RCR for the same finalized gallery. If needed,
-build it once from the RCR root in its Proposed environment.
+Use the completed `bpjdet-body-head-v3` index produced by current RCR for the
+same finalized gallery. If needed, build it once in the RCR Proposed environment.
 
 ```bash
 .venv-proposed/bin/python tools/run.py build-cache --config configs/proposed.yaml --cache-stage detections
 ```
 
-- The benchmark validates the index content ID, finalized gallery order, and
-  Grounding DINO Tiny settings (prompt `person`, thresholds `0.30` and `0.25`).
-- The adapter projects the original float32 `xyxy` boxes onto the selected
+- The benchmark validates the content ID of the entire index, finalized gallery
+  order and the pinned BPJDet-S implementation, weights and settings.
+- The adapter projects only `boxes_pixel` (float32 body `xyxy`) onto the selected
   split and preserves their order. PIL crops use the original coordinates,
-  including out-of-frame padding.
+  including out-of-frame padding. Head boxes and the head mask are checked for
+  index integrity. RCR already used its head associations to resolve duplicate
+  body slots when constructing the index.
 - As in RCR FAFA, accepted boxes carry an eligibility marker of `1.0`. Images
   without boxes get one flagged full-image fallback. Query localization adds
   full-image slots only when there are too few candidates for the Subject slots.
@@ -77,6 +79,9 @@ build it once from the RCR root in its Proposed environment.
   methods. As in RCR, an index without image digests is bound by its content ID,
   gallery order and per-image sizes; current image bytes enter every run fingerprint.
   See the [Kaggle parity checks](kaggle.md#direct-parity-tests) for verification.
+- Rebuild person localization and feature caches and rerun dependent methods
+  after switching indexes. Earlier DINO and BPJDet v2 indexes fail validation.
+  The historical `groundingdino_clipreid_set*` IDs remain valid CLI names.
 
 ## Subject localization and GROUP
 
@@ -204,8 +209,8 @@ cache ID and file SHA256, adapter version, selector checkpoint checksum and
 membership parameters. Localization also records the projected box array digest.
 Atomic writes and OS locks protect both caches.
 
-Hashing gallery bytes is a CPU verification pass, not detector inference. A
-matching verified cache skips detector/model construction. Native feature caches
+Projection and image hashing run on CPU using the supplied index. A matching
+localization cache skips CLIP Subject selection. Native feature caches
 also include their shared detection identity, native checkpoint and relevant
 preprocessing configuration. Ordinary SetMatch parameters and score chunk sizes are excluded from native
 embedding configuration keys. Changes to shared implementation files
@@ -254,8 +259,8 @@ python run_baseline.py word4per_setmatch
 python run_baseline.py groundingdino_clipreid_set
 ```
 
-The runner first prepares the shared detector interpreter for registered person
-methods, then installs the separate method requirements and prepares shared/native assets. It
+The runner requires a completed RCR index for registered person methods and
+prepares the shared CLIP and native method environments separately. It
 runs inference on the imported test split, evaluates it and builds tables. Word4Per still needs the independently
 reproduced Stage-2 artifacts described in
 `checkpoints/word4per/README.word4per.md`.

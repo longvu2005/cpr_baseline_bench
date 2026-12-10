@@ -50,7 +50,6 @@ data:
   gallery_manifest: data/test/gallery.jsonl
   query_manifest: data/test/queries.jsonl
 cache:
-  detections: runs/groundingdino_clipreid_set/cache/person_detections.npz
   reid_features: runs/groundingdino_clipreid_set/cache/person_features.npy
 output:
   dir: runs/groundingdino_clipreid_set

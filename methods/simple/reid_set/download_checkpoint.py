@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Prepare every external artifact required by Grounding DINO + CLIP-ReID - Set.
+"""Prepare the external artifacts required by the CLIP-ReID Subject Set.
 
-The root runner prepares an isolated HF detector runtime and method runtime.
-This preparer prepares shared HF Grounding DINO Tiny/CLIP selector assets, the
+The root runner prepares separate shared CLIP and native method environments.
+This preparer checks the RCR BPJDet-S index and prepares the CLIP selector, the
 pinned CLIP-ReID source, its MSMT17 weights, and its OpenAI CLIP backbone.
 Inference consumes only these prepared artifacts.
 """
@@ -256,10 +256,10 @@ def validate_clipreid_checkpoint(path: Path) -> None:
 
 
 def prepare(config_path: Path, force: bool) -> None:
-    tracker = PhaseTracker("groundingdino_clipreid_prepare", total=4)
+    tracker = PhaseTracker("clipreid_set_prepare", total=4)
     cfg = load_yaml(config_path)
 
-    tracker.advance("Prepare shared detector and selector assets")
+    tracker.advance("Check the RCR index and prepare the shared CLIP selector")
     prepare_shared(force)
 
     tracker.advance("Pin official CLIP-ReID source")
@@ -285,13 +285,13 @@ def prepare(config_path: Path, force: bool) -> None:
         expected_sha256=OPENAI_CLIP_B16_SHA256,
     )
 
-    print("[status] Grounding DINO + CLIP-ReID inference artifacts are ready", flush=True)
+    print("[status] CLIP-ReID Subject Set inference artifacts are ready", flush=True)
     tracker.finish()
 
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
-        description="Prepare Grounding DINO + CLIP-ReID - Set inference artifacts."
+        description="Prepare CLIP-ReID Subject Set inference artifacts."
     )
     parser.add_argument("--config", default=str(DEFAULT_CONFIG))
     parser.add_argument(

@@ -47,13 +47,15 @@ __MACOSX/
 # Reproduced checkpoint-side configs (must come from the same training run)
 checkpoints/word4per/word4per_cuhk_pedes_stage2_configs.yaml
 
+# Local Modal launchers, configuration, and run artifacts
+/.modal/
+/.venv-modal/
+
 # Prepared runtime caches / markers
 checkpoints/**/prepared.json
 checkpoints/**/runtime_assets_ready.json
 checkpoints/**/.cache/
-checkpoints/groundingdino/hf-cache/
 checkpoints/fafa/runtime_cache/
-checkpoints/groundingdino/runtime_cache/
 checkpoints/clip/selector_tokenizer/
 checkpoints/clip/.selector-tokenizer/
 checkpoints/clip/.clip-prepare/

@@ -2,7 +2,7 @@
 set -euo pipefail
 : "${RCR_FINAL_DIR:?Set the complete final export path}"
 : "${RCR_IMAGE_ROOT:?Set the full RGB image root}"
-: "${RCR_DETECTION_CACHE:?Set the original RCR detection directory/index}"
+: "${RCR_DETECTION_CACHE:?Set the completed RCR BPJDet-S detection directory/index}"
 cd "$(dirname "$0")/.."
 case "$PWD" in /kaggle/input|/kaggle/input/*) echo 'Use a checkout under /kaggle/working.' >&2; exit 1;; esac
 export HF_HOME=/kaggle/working/hf-cache
@@ -29,18 +29,19 @@ export CPR_RCR_DETECTION_CACHE="$RCR_DETECTION_CACHE"
 if [[ -n "${RCR_SCENE_CACHE:-}" ]]; then
     export CPR_RCR_SCENE_CACHE="$RCR_SCENE_CACHE"
 fi
-# Optional audit: rerun Grounding DINO/CLIP on every image and write proven copies.
+# Optional audit: rerun BPJDet-S/CLIP on every image and bind image digests.
 if [[ "${CPR_VERIFY_RCR_CACHES:-0}" == 1 ]]; then
     : "${CPR_RCR_REPO:?Set the RCR checkout path for verification}"
-    verify=(--detections "$RCR_DETECTION_CACHE")
+    rcr_python="${CPR_RCR_PYTHON:-$CPR_RCR_REPO/.venv-proposed/bin/python}"
+    audit=(scripts/verify_rcr_cache_provenance.py --rcr-repo "$CPR_RCR_REPO"
+        --rcr-final-dir "$RCR_FINAL_DIR" --image-root "$RCR_IMAGE_ROOT"
+        --output "$PWD/cache/verified_rcr" --device cuda)
+    "$rcr_python" "${audit[@]}" --detections "$RCR_DETECTION_CACHE"
     export CPR_RCR_DETECTION_CACHE="$PWD/cache/verified_rcr/detections"
     if [[ -n "${RCR_SCENE_CACHE:-}" ]]; then
-        verify+=(--scene "$RCR_SCENE_CACHE")
+        "$CPR_SCENE_CLIP_PYTHON" "${audit[@]}" --scene "$RCR_SCENE_CACHE"
         export CPR_RCR_SCENE_CACHE="$PWD/cache/verified_rcr/scene"
     fi
-    "$CPR_SCENE_CLIP_PYTHON" scripts/verify_rcr_cache_provenance.py --rcr-repo "$CPR_RCR_REPO" \
-        --rcr-final-dir "$RCR_FINAL_DIR" --image-root "$RCR_IMAGE_ROOT" \
-        --output "$PWD/cache/verified_rcr" --device cuda "${verify[@]}"
 fi
 python - <<'ENV_PY'
 from pathlib import Path

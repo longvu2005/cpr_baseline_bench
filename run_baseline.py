@@ -392,7 +392,7 @@ def parse_args() -> argparse.Namespace:
     )
     parser.add_argument(
         "--rcr-detection-cache", type=Path,
-        help="RCR cache/detections directory or its index.pt for person baselines.",
+        help="Completed RCR BPJDet-S cache directory or index.pt for person baselines.",
     )
     parser.add_argument("--rcr-scene-cache", type=Path, help="Original RCR cache/scene directory or index.pt for native CLIP global reuse")
     modes.add_argument("--preflight", action="store_true", help="Report native prerequisites without installing or running models")

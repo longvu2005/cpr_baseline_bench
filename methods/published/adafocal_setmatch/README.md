@@ -2,7 +2,7 @@
 
 Official AdaFocal full-reference-image context and predicted anchor-box masks are retained for every predicted member. Gallery crops use the native target branch; pair scores remain maximum cosine over its target query tokens. Source/checkpoint compatibility handling is unchanged.
 
-The shared CPR adapter supplies Grounding DINO detections, identical ordered crops,
+The shared CPR adapter supplies ordered RCR BPJDet-S body boxes and crops,
 CLIP ViT-B/32 Hungarian anchors with disjoint member expansion, explicitly flagged
 full-image fallbacks, and rectangular Partial SetMatch with mean aggregation.
 This is a benchmark adaptation of native representation/scoring. No evaluation

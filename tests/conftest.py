@@ -11,7 +11,8 @@ import pytest
 from PIL import Image
 
 from cpr_person.cache import sha256_file
-from cpr_person.detection import Detections, get_detections, protocol_config
+from cpr_person import detection
+from cpr_person.detection import protocol_config
 from cpr_person.localization import get_localization
 
 
@@ -48,10 +49,10 @@ def toy_protocol(tmp_path,monkeypatch):
     monkeypatch.delenv("CPR_SHARED_CACHE_READ_ROOTS",raising=False)
     monkeypatch.delenv("CPR_RCR_DETECTION_CACHE", raising=False)
     cfg=protocol_config()
-    for section in ["detector","selector"]:
-        p=tmp_path/(section+".pt");p.write_bytes(section.encode())
-        cfg[section]["checkpoint"]=str(p)
-        cfg[section]["checkpoint_sha256"]=sha256_file(p)
+    checkpoint = tmp_path / "selector.pt"
+    checkpoint.write_bytes(b"test selector checkpoint")
+    cfg["selector"]["checkpoint"] = str(checkpoint)
+    cfg["selector"]["checkpoint_sha256"] = sha256_file(checkpoint)
     a=Image.new("RGB",(40,30),"red");a.paste(Image.new("RGB",(20,30),(0,255,0)),(20,0))
     a.save(tmp_path/"a.png");Image.new("RGB",(40,30),"blue").save(tmp_path/"b.png")
     gallery=[{"image_id":"a","path":str(tmp_path/"a.png"),"person_ids":["oracle"]},
@@ -63,14 +64,44 @@ def toy_protocol(tmp_path,monkeypatch):
     gm,qm=tmp_path/"gallery.jsonl",tmp_path/"queries.jsonl"
     gm.write_text("".join(json.dumps(row)+"\n" for row in gallery))
     qm.write_text("".join(json.dumps(row)+"\n" for row in queries))
-    calls=[]
-    def runner(rows,fp):
+    # Keep generic selector/matching tests independent of Torch serialization.
+    # The packed format and its content ID are covered with real indexes separately.
+    from cpr_person.cache import canonical_hash
+    from cpr_person.rcr_cache import RCR_DETECTION_LAYOUT, RCR_DETECTION_SOURCE, RCR_DETECTOR
+
+    path = tmp_path / "toy" / "index.pt"
+    path.parent.mkdir()
+    path.write_bytes(b"test index identity")
+    monkeypatch.setenv("CPR_RCR_DETECTION_CACHE", str(path))
+    index = {
+        "layout": RCR_DETECTION_LAYOUT, "prompt": "person", "detector": RCR_DETECTOR,
+        "image_ids": ["a", "b"], "image_sizes": np.array([[40, 30], [40, 30]]),
+        "offsets": np.array([0, 2, 2]),
+        "boxes_pixel": np.array([[0, 0, 20, 30], [20, 0, 40, 30]], np.float32),
+    }
+    read_index = detection.read_rcr_index
+
+    def read(path_arg):
+        if path_arg != path:
+            return read_index(path_arg)
+        return index, {
+            "layout": RCR_DETECTION_LAYOUT, "source": RCR_DETECTION_SOURCE,
+            "index_sha256": sha256_file(path), "cache_id": "a" * 64,
+            "gallery_ids_sha256": canonical_hash(index["image_ids"]),
+        }
+
+    calls = []
+    project = detection.project_rcr_detections
+
+    def project_boxes(*args):
         calls.append(1)
-        return Detections(np.array([0,2,3]),np.array([[0,0,20,30],[20,0,40,30],[0,0,40,30]],np.float32),
-            np.array([.9,.8,-1],np.float32),np.array([False,False,True]),np.array([[40,30],[40,30]]),fp)
+        return project(*args)
+
+    monkeypatch.setattr(detection, "read_rcr_index", read)
+    monkeypatch.setattr(detection, "project_rcr_detections", project_boxes)
     selector=ToySelector()
-    def detections(rows,path,device,**kwargs):
-        return get_detections(rows,path,device,cfg=cfg,runner=runner,**kwargs)
+    def detections(rows,path,**kwargs):
+        return detection.get_detections(rows,path,cfg=cfg,**kwargs)
     def localization(qs,path,rows,d,device):
         return get_localization(qs,path,rows,d,device,cfg=cfg,selector=selector)
     monkeypatch.setattr("cpr_person.adapter.get_detections",detections)
@@ -104,18 +135,25 @@ def write_benchmark_views():
 def rcr_detection_index(tmp_path, monkeypatch):
     torch = pytest.importorskip("torch")
 
-    from cpr_person.rcr_cache import RCR_DETECTION_LAYOUT, RCR_DETECTOR, _rcr_cache_id
+    from cpr_person.rcr_cache import (
+        RCR_DETECTION_LAYOUT, RCR_DETECTION_SOURCE, RCR_DETECTOR, _rcr_cache_id,
+    )
 
-    def write(ids, boxes, offsets):
+    def write(ids, boxes, offsets, *, heads=None, head_valid=None, sizes=None, hashes=None):
         path = tmp_path / "rcr-detections" / "index.pt"
         path.parent.mkdir(exist_ok=True)
+        bodies = torch.tensor(boxes, dtype=torch.float32).reshape(-1, 4)
         index = {
             "layout": RCR_DETECTION_LAYOUT, "prompt": "person", "detector": RCR_DETECTOR,
-            "image_ids": ids, "image_content_sha256": [sha256_file(tmp_path/f"{i}.png")
-                if (tmp_path/f"{i}.png").is_file() else "0"*64 for i in ids], "image_sizes": torch.tensor([[40, 30]] * len(ids)),
+            "source": RCR_DETECTION_SOURCE,
+            "image_ids": ids, "image_sizes": torch.tensor(sizes or [[40, 30]] * len(ids)),
             "offsets": torch.tensor(offsets),
-            "boxes_pixel": torch.tensor(boxes, dtype=torch.float32).reshape(-1, 4),
+            "boxes_pixel": bodies,
+            "head_boxes_pixel": torch.zeros_like(bodies) if heads is None else torch.tensor(heads, dtype=torch.float32),
+            "head_valid": torch.tensor([False] * len(bodies) if head_valid is None else head_valid, dtype=torch.bool),
         }
+        if hashes is not None:
+            index["image_content_sha256"] = hashes
         index["cache_id"] = _rcr_cache_id(index)
         torch.save(index, path)
         monkeypatch.setenv("CPR_RCR_DETECTION_CACHE", str(path.parent))

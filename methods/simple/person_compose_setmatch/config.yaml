@@ -77,10 +77,8 @@ runtime:
   score_feature_chunk_size: 65536
 cache:
   main:
-    detections: runs/groundingdino_clipreid_set/cache/person_detections.npz
     person_features: runs/per_person_clip_compose_setmatch/cache/main_person_features.npy
   validation:
-    detections: runs/per_person_clip_compose_setmatch/cache/val_person_detections.npz
     person_features: runs/per_person_clip_compose_setmatch/cache/val_person_features.npy
 data:
   gallery_manifest: data/test/gallery.jsonl

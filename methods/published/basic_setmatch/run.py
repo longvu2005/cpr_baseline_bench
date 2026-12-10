@@ -36,7 +36,6 @@ from benchmark_progress import PhaseTracker, progress_bar  # noqa: E402
 from cpr_baselines.provenance import execution_identity
 from cpr_person.adapter import load_person_context, matching_metadata, manifest_identity
 from cpr_person.cache import feature_config_hash
-from cpr_person.rcr_cache import rcr_index_path
 from cpr_person.detection import protocol_config, PROTOCOL_PATH
 from cpr_person.matching import aggregate_people
 from cpr_person.adapter import expand_targets
@@ -255,15 +254,12 @@ def verify_prepared_assets(
                 "Re-run download_checkpoint.py."
             )
 
-    for name in ("selector", "detector"):
-        item = marker.get(name, {})
-        path = resolve_path(str(cfg["runtime_assets"][name]["path"]))
-        if not path.is_file() or path.stat().st_size <= 0:
-            raise FileNotFoundError(f"Missing {name} artifact: {rel(path)}")
-        if int(item.get("size", -1)) != path.stat().st_size:
-            raise RuntimeError(f"{name} artifact size does not match prepared marker")
-        if str(item.get("sha256")) != sha256_file(path):
-            raise RuntimeError(f"{name} artifact checksum does not match prepared marker")
+    item = marker.get("selector", {})
+    path = resolve_path(str(cfg["runtime_assets"]["selector"]["path"]))
+    if not path.is_file() or path.stat().st_size <= 0:
+        raise FileNotFoundError(f"Missing selector artifact: {rel(path)}")
+    if int(item.get("size", -1)) != path.stat().st_size or item.get("sha256") != sha256_file(path):
+        raise RuntimeError("Selector artifact differs from prepared marker")
 
     configure_basic_cache(cache_root)
     return checkout, marker, marker_path
@@ -936,13 +932,6 @@ def main() -> None:
 
     config_path = resolve_path(args.config)
     cfg = load_yaml(config_path)
-    cfg["localization"]["detector"] = protocol_config()["detector"]
-    index = rcr_index_path()
-    if index is not None:
-        cfg["localization"]["detector"] = {"backend": "rcr_detection_cache"}
-        cfg["runtime_assets"]["detector"]["path"] = str(index)
-    else:
-        cfg["runtime_assets"]["detector"]["path"] = cfg["localization"]["detector"]["checkpoint"]
     cfg["runtime_assets"]["selector"]["path"] = protocol_config()["selector"]["checkpoint"]
     if str(cfg.get("method")) != METHOD_ID:
         raise RuntimeError(f"config method must be {METHOD_ID!r}")

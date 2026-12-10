@@ -94,14 +94,11 @@ setmatch:
   unmatched_score_source: validation_checkpoint_score_native_distance_quantiles
 runtime:
   device: cuda
-  detector_device: cuda
-  detector_batch_size: 1
   selector_batch_size: 256
   instruct_batch_size: 64
   score_person_chunk_size: 8192
   gallery_feature_dtype: float16
 cache:
-  detections: runs/instruct_reid_setmatch/cache/person_detections.npz
   selector_features: runs/instruct_reid_setmatch/cache/selector_person_features.npy
   gallery_features: runs/instruct_reid_setmatch/cache/gallery_instruct_features.npy
   query_features: runs/instruct_reid_setmatch/cache/query_target_features.npz

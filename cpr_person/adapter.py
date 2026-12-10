@@ -2,12 +2,10 @@
 from __future__ import annotations
 
 import json
-import subprocess
 from dataclasses import dataclass
 
 from . import PROTOCOL_VERSION
 from .cache import ROOT, resolve, sha256_file
-from .rcr_cache import rcr_index_path
 from .detection import get_detections, protocol_config, detection_array_sha256
 from .localization import get_localization
 
@@ -54,7 +52,7 @@ def load_person_context(gallery, queries, gallery_manifest, query_manifest, devi
         if len(on_disk) != len(rows) or any(any(a.get(f) != b.get(f) for f in fields)
                                           for a, b in zip(on_disk, rows)):
             raise ValueError("In-memory inputs differ from the complete ordered manifests")
-    detections = get_detections(gallery, resolve(gallery_manifest), device, require_cache=require_cache)
+    detections = get_detections(gallery, gallery_manifest, require_cache=require_cache)
     localization = get_localization(queries, resolve(query_manifest), gallery, detections, device)
     return PersonContext(detections, localization, gallery, queries)
 
@@ -82,16 +80,9 @@ def expand_targets(targets, localization):
 
 
 def prepare_shared(force=False):
-    if rcr_index_path() is not None:
-        from .prepare import prepare
-        prepare(force)
-        return
-    from .runtime import detector_python, detector_env
-    python = detector_python()
-    command = [python, "-m", "cpr_person.prepare"]
-    if force:
-        command.append("--force")
-    subprocess.run(command, cwd=ROOT, env=detector_env(python), check=True)
+    from .prepare import prepare
+
+    prepare(force)
 
 
 def require_person_branch(run, gallery_manifest, query_manifest):

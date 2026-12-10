@@ -1,7 +1,7 @@
 # Run all 29 methods on Kaggle
 
 Use a writable checkout under `/kaggle/working`, Internet enabled for preparation,
-and the complete finalized RGB images and original RCR detection index. Native
+and the complete finalized RGB images and RCR BPJDet-S v3 detection index. Native
 weights and very large snapshots can remain in read-only `/kaggle/input`.
 No substitute checkpoint/model is generated if any dependency is missing.
 
@@ -23,9 +23,10 @@ RCR's cache builders store ordered image IDs, original image sizes and the
 encoder/detector configuration, but no image digests. The baselines use the
 same contract as RCR FAFA and Proposed:
 
-- Detections: the content `cache_id`, gallery order against the imported final
-  export, detector settings and every split image size are checked. The current
-  image bytes are hashed into each run's fingerprint.
+- Detections: the full BPJDet-S `cache_id`, gallery order against the imported
+  export, detector source, weights, settings and every split image size are
+  checked. Baselines consume the ordered body boxes. The current image bytes
+  are hashed into each run's fingerprint.
 - Scene globals: layout, pinned HF model/revision, 224 letterbox, gallery order
   and index SHA256 are checked. Sixteen images, chosen by the SHA256 of their ID,
   are re-encoded through the shared worker; every cosine must be at least 0.999.
@@ -33,7 +34,9 @@ same contract as RCR FAFA and Proposed:
 
 If an index includes `image_content_sha256`, those digests are also verified.
 `scripts/verify_rcr_cache_provenance.py` is an optional full audit that reruns
-Grounding DINO/CLIP on every image; enable it with `CPR_VERIFY_RCR_CACHES=1`. Current RCR and the audit pin the same Grounding DINO revision. Older indexes may omit it.
+BPJDet-S and optionally the archived scene CLIP on every image. To enable it,
+set `CPR_VERIFY_RCR_CACHES=1` and point `CPR_RCR_REPO` to the current RCR checkout.
+Use `CPR_RCR_PYTHON` if the RCR Proposed environment is outside `.venv-proposed`.
 
 ## Required external assets
 

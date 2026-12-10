@@ -21,7 +21,6 @@ checkpoint:
   base_clip: checkpoints/clip/ViT-B-16.pt
 runtime:
   device: cuda
-  detector_device: cuda
   image_batch_size: 64
   query_batch_size: 128
   score_person_batch_size: 4096

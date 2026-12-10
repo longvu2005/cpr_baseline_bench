@@ -1,11 +1,8 @@
 """Canonical detections, ordered crops and explicitly flagged fallbacks."""
 from __future__ import annotations
 
-import json
 import os
-import subprocess
 import hashlib
-import re
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -16,7 +13,7 @@ from PIL import Image
 from benchmark_data import gallery_image_digest, load_jsonl
 from . import PROTOCOL_VERSION
 from .cache import ROOT, StageCache, atomic_file, cache_lock, read_json, resolve, sha256_file
-from .rcr_cache import read_rcr_index, rcr_index_path
+from .rcr_cache import RCR_DETECTION_LAYOUT, read_rcr_index, rcr_index_path
 
 PROTOCOL_PATH = Path(__file__).with_name("protocol.yaml")
 
@@ -34,7 +31,7 @@ def image_path(row):
 
 
 def read_rgb(path):
-    # Same stored-pixel convention as FAFA/Grounding DINO's original adapter.
+    # Match the original pixel orientation used by the RCR cache builder.
     with Image.open(path) as image:
         return image.convert("RGB")
 
@@ -43,20 +40,6 @@ def crop_person(image, box):
     # RCR Proposed calls PIL.Image.crop on the original floating pixel box.
     # PIL rounds each edge (ties to even) and pads out-of-image pixels with zero.
     return image.crop(tuple(float(value) for value in box))
-
-
-DETECTION_PROCESSING = {
-    "implementation": "hf-grounding-dino-rcr-v1",
-    "caption": "processor(images=RGB, text=[[text_prompt]], return_tensors=pt)",
-    "preprocessing": "revision-pinned AutoProcessor defaults; one image per forward",
-    "postprocessing": "post_process_grounded_object_detection; target_sizes=[(height,width)]",
-    "labels": "exact text_labels == text_prompt",
-    "boxes": "float32 pixel xyxy; no clipping, rounding, NMS, size filter or cap",
-    "ordering": "original model query order after processor/label filtering",
-    "confidence": "unaltered processor scores; fallback=-1",
-    "zero_detections": "one flagged full-image candidate",
-    "precision": "float32; eval; inference_mode; no autocast",
-}
 
 
 @dataclass(frozen=True)
@@ -95,7 +78,8 @@ class Detections:
                 or np.any(self.boxes[:, 2:] <= self.boxes[:, :2])):
             raise ValueError("Invalid canonical detection arrays")
         protocol = self.fingerprint.get("protocol", {})
-        if protocol.get("backend") not in {"huggingface_grounding_dino", "rcr_detection_cache"}:
+        if (protocol.get("backend") != "rcr_detection_cache"
+                or self.fingerprint.get("rcr_cache", {}).get("layout") != RCR_DETECTION_LAYOUT):
             raise ValueError("Retired/noncanonical person detector cache")
         for gi, (start, end) in enumerate(zip(self.offsets[:-1], self.offsets[1:])):
             width, height = self.image_sizes[gi]
@@ -103,11 +87,8 @@ class Detections:
             if np.any(f):
                 if len(b) != 1 or not np.array_equal(b[0], [0, 0, width, height]) or scores[0] != -1:
                     raise ValueError("No-detection fallback must be one flagged full-image candidate")
-            elif protocol["backend"] == "rcr_detection_cache":
-                if not np.all(scores == 1):
-                    raise ValueError("RCR boxes have a fixed eligibility marker of 1")
-            elif np.any((scores <= float(protocol["threshold"])) | (scores > 1)):
-                raise ValueError("Invalid HF detection confidence")
+            elif not np.all(scores == 1):
+                raise ValueError("RCR body boxes have a fixed eligibility marker of 1")
 
 
 def detection_array_sha256(detections):
@@ -119,13 +100,9 @@ def detection_array_sha256(detections):
     return digest.hexdigest()
 
 
-def _rcr_source(gallery_manifest):
-    manifest = resolve(gallery_manifest)
+def _rcr_source(manifest, gallery):
     canonical = manifest in {ROOT / "data" / split / "gallery.jsonl" for split in ("val", "test")}
-    path = rcr_index_path(required=canonical)
-    if path is None:
-        return None, None
-    index, provenance = read_rcr_index(path)
+    index, provenance = read_rcr_index(rcr_index_path(required=True))
     if canonical:
         data = read_json(ROOT / "data" / "manifest.json") or {}
         expected = data.get("rcr_gallery_ids_sha256")
@@ -134,7 +111,7 @@ def _rcr_source(gallery_manifest):
         if provenance["gallery_ids_sha256"] != expected:
             raise ValueError("RCR detection gallery IDs/order differ from the imported final dataset")
     provenance["image_binding"] = bind_rcr_images(
-        index["image_ids"], index.get("image_content_sha256"), load_jsonl(manifest))
+        index["image_ids"], index.get("image_content_sha256"), gallery)
     return index, provenance
 
 
@@ -161,40 +138,24 @@ def bind_rcr_images(image_ids, hashes, rows):
     return "build_time_sha256"
 
 
-def _detection_fingerprint(gallery_manifest, cfg, index, provenance):
-    detector = cfg["detector"]
-    processing = DETECTION_PROCESSING
-    if index is not None:
-        detector = {**index["detector"], "backend": "rcr_detection_cache",
-                    "text_prompt": index["prompt"]}
-        processing = {
-            "boxes": "original RCR float32 pixel xyxy and per-image order",
-            "confidence": "1 for RCR accepted boxes, -1 for a full-image fallback",
-            "zero_detections": "one flagged full-image candidate, as in RCR FAFA",
-        }
-    else:
-        if detector["backend"] != "huggingface_grounding_dino":
-            raise ValueError("Only the legacy diagnostic Hugging Face detector is supported here")
-        for key in ("revision", "processor_revision"):
-            if not re.fullmatch(r"[0-9a-f]{40}", detector[key]):
-                raise ValueError(f"detector.{key} must be an immutable HF commit SHA")
-        detector = {key: detector[key] for key in (
-            "backend", "model", "revision", "processor_revision", "text_prompt", "threshold",
-            "text_threshold", "runtime_versions", "attention_backend",
-        )}
-    gallery = [json.loads(line) for line in Path(gallery_manifest).read_text().splitlines() if line.strip()]
-    fingerprint = {
+def _detection_fingerprint(gallery_manifest, gallery, cfg, index, provenance):
+    return {
         "adapter_version": PROTOCOL_VERSION, "gallery_manifest_sha256": sha256_file(gallery_manifest),
         "gallery_image_content_sha256": gallery_image_digest(ROOT, gallery), "image": cfg["image"],
-        "processing": processing, "protocol": detector,
+        "processing": {
+            "boxes": "RCR boxes_pixel body slots in original float32 xyxy and per-image order",
+            "confidence": "1 for RCR accepted boxes, -1 for a full-image fallback",
+            "zero_detections": "one flagged full-image candidate, as in RCR FAFA",
+        },
+        "protocol": {**index["detector"], "backend": "rcr_detection_cache", "text_prompt": index["prompt"]},
+        "rcr_cache": provenance,
     }
-    if provenance is not None:
-        fingerprint["rcr_cache"] = provenance
-    return fingerprint
 
 
 def detection_fingerprint(gallery_manifest, cfg=None):
-    return _detection_fingerprint(gallery_manifest, cfg or protocol_config(), *_rcr_source(gallery_manifest))
+    manifest = resolve(gallery_manifest)
+    gallery = load_jsonl(manifest)
+    return _detection_fingerprint(manifest, gallery, cfg or protocol_config(), *_rcr_source(manifest, gallery))
 
 
 def project_rcr_detections(index, gallery, fingerprint):
@@ -232,14 +193,13 @@ def project_rcr_detections(index, gallery, fingerprint):
     return result
 
 
-def save_detections(cache, detections, **metadata):
+def save_detections(cache, detections):
     path = cache.directory / "persons.npz"
     with atomic_file(path) as handle:
         np.savez_compressed(handle, offsets=detections.offsets, boxes=detections.boxes,
                             confidences=detections.confidences, fallback=detections.fallback,
                             image_sizes=detections.image_sizes)
-    backend = cache.fingerprint["protocol"].get("attention_backend")
-    cache.seal(path, attention_backend=backend, **metadata)
+    cache.seal(path)
     detections.path = path
     return detections
 
@@ -259,37 +219,24 @@ def load_detections(cache, gallery_count):
         return None
 
 
-def get_detections(gallery, gallery_manifest, device, *, require_cache=False, runner=None, cfg=None):
-    cfg = cfg or protocol_config()
-    rcr_index, provenance = _rcr_source(gallery_manifest)
-    cache = StageCache("detections", _detection_fingerprint(gallery_manifest, cfg, rcr_index, provenance))
+def get_detections(gallery, gallery_manifest, *, require_cache=False, cfg=None):
+    manifest = resolve(gallery_manifest)
+    rows = load_jsonl(manifest)
+    if [(r["image_id"], r["path"]) for r in gallery] != [(r["image_id"], r["path"]) for r in rows]:
+        raise ValueError("In-memory gallery differs from the complete ordered manifest")
+    index, provenance = _rcr_source(manifest, rows)
+    fingerprint = _detection_fingerprint(manifest, rows, cfg or protocol_config(), index, provenance)
+    cache = StageCache("detections", fingerprint)
     result = load_detections(cache, len(gallery))
     if result is not None:
-        result.gallery_manifest = resolve(gallery_manifest)
+        result.gallery_manifest = manifest
         return result
     if require_cache or os.environ.get("CPR_REQUIRE_SHARED_CACHE") == "1":
-        raise RuntimeError(f"No verified shared detection cache for {cache.key}; inference disabled by cache guard")
+        raise RuntimeError(f"No verified shared body-box projection for {cache.key}; cache guard is enabled")
     with cache_lock(cache.directory):
         result = load_detections(cache, len(gallery))
-        if result is not None:
-            result.gallery_manifest = resolve(gallery_manifest)
-            return result
-        if rcr_index is not None:
-            save_detections(cache, project_rcr_detections(rcr_index, gallery, cache.fingerprint))
-        elif runner is None:
-            from .runtime import detector_python, detector_env
-            python = detector_python()
-            subprocess.run([python, "-m", "cpr_person.worker", "--gallery-manifest", str(resolve(gallery_manifest)),
-                            "--cache-dir", str(cache.directory), "--device", str(device)],
-                           cwd=ROOT, env=detector_env(python), check=True)
-        else:
-            # Injection is only for CPU protocol tests; production uses the worker.
-            result = runner(gallery, cache.fingerprint)
-            result.validate(len(gallery))
-            save_detections(cache, result)
-        result = load_detections(cache, len(gallery))
         if result is None:
-            raise RuntimeError("Shared worker did not produce a valid, sealed detection cache")
-        result.cache_hit = False
-        result.gallery_manifest = resolve(gallery_manifest)
-        return result
+            result = project_rcr_detections(index, rows, fingerprint)
+            save_detections(cache, result)
+    result.gallery_manifest = manifest
+    return result

@@ -52,7 +52,6 @@ runtime:
   candidate_feature_chunk_size: 2048
   num_workers: 4
 cache:
-  detections: runs/groundingdino_clipreid_set/cache/person_detections.npz
   target_person_features: runs/adafocal_setmatch/cache/target_person_features.npy
 data:
   gallery_manifest: data/test/gallery.jsonl

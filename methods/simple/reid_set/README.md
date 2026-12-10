@@ -2,7 +2,7 @@
 
 Official MSMT17 CLIP-ReID ViT-B/16, native 256x128 preprocessing, pre-BN concatenated feature and normalized cosine scoring are retained. The primary ID now uses text to select Subject members; text does not enter ReID scoring. `--text-free-diagnostic` skips the selector and writes a separately labeled all-reference-person diagnostic.
 
-The shared CPR adapter supplies Grounding DINO detections, identical ordered crops,
+The shared CPR adapter supplies ordered RCR BPJDet-S body boxes and crops,
 CLIP ViT-B/32 Hungarian anchors with disjoint member expansion, explicitly flagged
 full-image fallbacks, and rectangular Partial SetMatch with mean aggregation.
 This is a benchmark adaptation of native representation/scoring. No evaluation

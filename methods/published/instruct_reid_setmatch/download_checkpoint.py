@@ -36,6 +36,7 @@ from benchmark_progress import PhaseTracker, byte_progress  # noqa: E402
 
 from cpr_person.adapter import prepare_shared
 from cpr_person.detection import protocol_config
+from cpr_person.rcr_cache import rcr_index_path
 DEFAULT_CONFIG = Path(__file__).resolve().parent / "config.yaml"
 CLIP_B32_SHA256 = "40d365715913c9da98579312b702a82c18be219cc2a73407c4526f58eba950af"
 CLIP_B32_URL = (
@@ -462,8 +463,6 @@ def main() -> None:
 
     tracker.advance("Prepare shared person protocol assets")
     prepare_shared(args.force)
-    detector_cfg = protocol_config()["detector"]
-
     selector_path = resolve_path(protocol_config()["selector"]["checkpoint"])
 
     summary = {
@@ -471,7 +470,7 @@ def main() -> None:
         "final_checkpoint": checkpoint_meta,
         "final_checkpoint_sha256": sha256_file(checkpoint_path),
         "bert_runtime": bert_meta,
-        "detector_sha256": sha256_file(resolve_path(str(detector_cfg["checkpoint"]))),
+        "rcr_detection_index_sha256": sha256_file(rcr_index_path(required=True)),
         "selector_sha256": sha256_file(selector_path),
     }
     summary_path = resolve_path(str(cfg["checkpoint"]["prepared_marker"])).with_name(

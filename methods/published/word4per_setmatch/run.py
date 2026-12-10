@@ -720,7 +720,6 @@ def main() -> None:
     detector_cfg = person.detections.fingerprint["protocol"]
     candidate_cache_path = person.detections.path
     gallery_boxes = person.detections.candidates()
-    threshold = float(detector_cfg["threshold"])
     tracker.advance("Consume shared Subject memberships")
     selected_query_boxes = person.localization.boxes()
     selector_stats = person.localization.stats
@@ -843,7 +842,7 @@ def main() -> None:
             "uses_target_ids_for_box_selection": False,
             "uses_positive_labels_for_scoring": False,
             "person_detector": detector_cfg.get("backend"),
-            "score_threshold": threshold,
+            "body_score_threshold": detector_cfg["body_threshold"],
             "candidate_cache": rel(candidate_cache_path),
             **selector_stats,
         },

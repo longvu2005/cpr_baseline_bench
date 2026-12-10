@@ -2,7 +2,7 @@
 
 Official pinned `old_project` implementation and independently reproduced Stage-2 checkpoint. Pseudo-word mapping, native preprocessing, prompt and cosine pairwise scoring are unchanged. Stage-2 remains external to CPR evaluation; see `checkpoints/word4per/README.word4per.md`.
 
-The shared CPR adapter supplies Grounding DINO detections, identical ordered crops,
+The shared CPR adapter supplies ordered RCR BPJDet-S body boxes and crops,
 CLIP ViT-B/32 Hungarian anchors with disjoint member expansion, explicitly flagged
 full-image fallbacks, and rectangular Partial SetMatch with mean aggregation.
 This is a benchmark adaptation of native representation/scoring. No evaluation

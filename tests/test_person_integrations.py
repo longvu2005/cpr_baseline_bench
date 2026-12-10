@@ -121,16 +121,18 @@ def test_s5_s6_s9_share_actual_cached_context_and_score_contract(toy_protocol,tm
     assert got.shape==(len(queries),len(gallery)) and np.isfinite(got).all()
     six=function("methods/simple/reid_set_text/run.py","prepare_s5_scores", {
         "read_json":read_json,"meta_path":s5.meta_path,
+        "execution_identity": lambda _: {},
         "write_json":lambda p,x:p.write_text(json.dumps(x)),
         "validate_score_matrix":lambda arr,shape,label:evaluate.validate_score_matrix(arr,shape)})
     s6,stats=six(s5=s5,s5_cfg=bcfg,s5_cfg_path=gm,gallery_manifest=gm,query_manifest=qm,
-        detection_cache=tmp_path/"obsolete.npz",feature_cache=tmp_path/"features.npy",
+        feature_cache=tmp_path/"features.npy",
         score_cache=tmp_path/"s6.npy",device="cpu")
     np.testing.assert_array_equal(s6,got)
     assert len(calls)==1 and stats["shared_person_protocol"]["version"]
     monkeypatch.setattr("cpr_baselines.native_assets.require_current_assets", lambda *args: None)
+    require_person_branch({"shared_person_protocol": person.metadata()}, gm, qm)
     with pytest.raises(RuntimeError, match="RCR detection index"):
-        require_person_branch({"shared_person_protocol":person.metadata()},gm,qm)
+        require_person_branch({"shared_person_protocol": {**person.metadata(), "version": "rcr-packed-boxes-v5"}}, gm, qm)
     with pytest.raises(RuntimeError):require_person_branch({"shared_person_protocol":{}},gm,qm)
     basecfg=tmp_path/"base.yaml";basecfg.write_text(yaml.safe_dump(bcfg))
     nine=function("methods/simple/reid_qwen_proxy/run.py","build_validation_reid_scores", {
@@ -235,8 +237,15 @@ def test_requirement_and_dependency_paths_exist():
 
 
 def native_signature(node):
-    # Digests were recorded with Python <=3.12 ast.dump; 3.13 omits empty fields
-    # unless show_empty=True. Keep one digest across supported interpreters.
+    # Preserve the recorded Python 3.12 AST field layout across interpreters.
+    if sys.version_info < (3, 12):
+        from copy import deepcopy
+
+        node = deepcopy(node)
+        for item in ast.walk(node):
+            if isinstance(item, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+                item._fields = (*item._fields, "type_params")
+                item.type_params = []
     options = {"show_empty": True} if sys.version_info >= (3, 13) else {}
     return hashlib.sha256(ast.dump(node, **options).encode()).hexdigest()
 

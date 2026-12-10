@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""S6: Grounding DINO + CLIP-ReID - Set + Text.
+"""S6: CLIP-ReID Subject Set and global CLIP text.
 
 Final score:
     alpha * ReID-Set + (1 - alpha) * CLIP-text
 
-The ReID-Set branch is exactly the S5 adapter (same Grounding DINO detections,
+The ReID-Set branch is exactly the S5 adapter (same RCR BPJDet-S body boxes,
 CLIP-ReID MSMT17 embeddings, shared Subject localization and Partial SetMatch).
 The semantic branch is global OpenAI CLIP ViT-B/32 text-to-gallery similarity.
 By default alpha is fixed, so the baseline is label-free and runnable from a
@@ -252,7 +252,7 @@ def compute_clip_text_scores(
 
 
 def prepare_s5_scores(*, s5, s5_cfg, s5_cfg_path, gallery_manifest, query_manifest,
-                      detection_cache, feature_cache, score_cache, device):
+                      feature_cache, score_cache, device):
     person, features, query_sets, stats = s5.prepare_person_branch(cfg=s5_cfg, config_path=s5_cfg_path,
         gallery_manifest=gallery_manifest, query_manifest=query_manifest, device=device, feature_cache=feature_cache)
     fingerprint = {"execution": execution_identity(__file__), "schema": "shared-reid-branch-v1", "native_adapter": s5.ADAPTER_VERSION,
@@ -500,7 +500,6 @@ def main() -> None:
                 s5_cfg_path=s5_cfg_path,
                 gallery_manifest=val_gallery_manifest,
                 query_manifest=val_query_manifest,
-                detection_cache=resolve_path(str(val_cache["detections"])),
                 feature_cache=resolve_path(str(val_cache["reid_features"])),
                 score_cache=resolve_path(str(val_cache["reid_set_scores"])),
                 device=device,
@@ -518,7 +517,6 @@ def main() -> None:
             s5_cfg_path=s5_cfg_path,
             gallery_manifest=gallery_manifest,
             query_manifest=query_manifest,
-            detection_cache=s5.resolve_path(str(s5_main_cache["detections"])),
             feature_cache=s5.resolve_path(str(s5_main_cache["reid_features"])),
             score_cache=resolve_path(str(main_cache["reid_set_scores"])),
             device=device,
@@ -659,7 +657,7 @@ def main() -> None:
                 "reid_set": {
                     "method": str(cfg["base_set"]["method"]),
                     "config": rel(s5_cfg_path),
-                    "detector": "Shared RCR Grounding DINO Tiny boxes",
+                    "detector": main_s5_stats["shared_person_protocol"]["detector"],
                     "reid": "CLIP-ReID ViT-B/16 (MSMT17)",
                     "assignment": "maximum-weight Hungarian",
                     "aggregation": "mean over all predicted query components",

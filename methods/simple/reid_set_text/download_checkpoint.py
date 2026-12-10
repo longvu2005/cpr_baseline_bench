@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Prepare all external artifacts for S6 Grounding DINO + CLIP-ReID - Set + Text.
+"""Prepare all external artifacts for S6 CLIP-ReID Subject Set and global CLIP text.
 
 S6 reuses S5's shared RCR boxes and pinned CLIP-ReID model. It prepares
 RCR's official OpenAI CLIP ViT-B/32 for the text branch. Inference performs no network download.
@@ -43,7 +43,7 @@ def main() -> None:
     parser.add_argument("--force", action="store_true")
     args = parser.parse_args()
     cfg = yaml.safe_load(resolve(args.config).read_text(encoding="utf-8"))
-    print("[1/2] Prepare S5 Grounding DINO + CLIP-ReID artifacts", flush=True)
+    print("[1/2] Prepare shared RCR index, CLIP selector and CLIP-ReID artifacts", flush=True)
     prepare_s5(args.force)
     print("[2/2] Prepare OpenAI CLIP ViT-B/32", flush=True)
     prepare_scene_clip(cfg["clip_text"], args.force)

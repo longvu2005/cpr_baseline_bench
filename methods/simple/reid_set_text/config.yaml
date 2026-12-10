@@ -57,7 +57,6 @@ cache:
     clip_gallery_features: runs/clip_image/gallery_features_vit_b32.npy
     clip_text_scores: runs/groundingdino_clipreid_set_text/cache/main_clip_text_scores.npy
   validation:
-    detections: runs/groundingdino_clipreid_set_text/cache/val_person_detections.npz
     reid_features: runs/groundingdino_clipreid_set_text/cache/val_person_features.npy
     reid_set_scores: runs/groundingdino_clipreid_set_text/cache/val_reid_set_scores.npy
     clip_gallery_features: runs/groundingdino_clipreid_set_text/cache/val_clip_gallery_features.npy

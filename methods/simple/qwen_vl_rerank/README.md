@@ -22,7 +22,7 @@ This is **not** a reproduction of PinPoint. PinPoint (CVPR 2026) is cited only a
 
 ## Models
 
-- first-stage retriever: **groundingdino_clipreid_set_text Grounding DINO + CLIP-ReID - Set + Text**;
+- first-stage retriever: **CLIP-ReID Subject Set + Global CLIP Text** (`groundingdino_clipreid_set_text`), using RCR BPJDet-S body boxes;
 - verifier: `Qwen/Qwen2.5-VL-7B-Instruct`;
 - Qwen checkpoint/revision is exactly shared with qwen25vl_rewrite_clip.
 

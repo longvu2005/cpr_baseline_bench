@@ -9,7 +9,7 @@ from pathlib import Path
 
 from . import PROTOCOL_VERSION
 from .cache import sha256_file
-from .rcr_cache import RCR_DETECTION_LAYOUT, rcr_index_path
+from .rcr_cache import RCR_DETECTION_LAYOUT, RCR_DETECTION_SOURCE, RCR_DETECTOR, rcr_index_path
 
 
 PERSON_METHODS = frozenset({
@@ -48,10 +48,11 @@ def rcr_detection_source(provenance):
     if not isinstance(fingerprint, dict):
         return None
     detector = fingerprint.get("protocol")
-    if not isinstance(detector, dict) or detector.get("backend") != "rcr_detection_cache":
+    if detector != {**RCR_DETECTOR, "backend": "rcr_detection_cache", "text_prompt": "person"}:
         return None
     source = fingerprint.get("rcr_cache")
     if (not isinstance(source, dict) or source.get("layout") != RCR_DETECTION_LAYOUT
+            or source.get("source") != RCR_DETECTION_SOURCE
             or source.get("image_binding") not in IMAGE_BINDINGS
             or any(not isinstance(source.get(key), str) or not re.fullmatch(r"[0-9a-f]{64}", source[key])
                    for key in ("index_sha256", "cache_id", "gallery_ids_sha256"))):
@@ -79,8 +80,8 @@ def require_score_artifact(run, path):
         raise RuntimeError("Source scores differ from their completed run; rerun the source baseline")
 
 
-# The validation objective, shared pixel crops and RCR split provenance changed.
-RESULT_PROTOCOL = "rcr-final-hfscene-person-v7"
+# Person results use the canonical RCR BPJDet-S body slots.
+RESULT_PROTOCOL = "rcr-final-hfscene-person-v8"
 
 
 def current_implementation(run, root):

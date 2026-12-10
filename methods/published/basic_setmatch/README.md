@@ -2,7 +2,7 @@
 
 Official BASIC CLIP, external corpora, LAION mean, projection, query expansion and polynomial scoring are retained. The existing official ranking-parity check still executes. The unmatched score is an analytic lower bound derived only from the official external resources.
 
-The shared CPR adapter supplies Grounding DINO detections, identical ordered crops,
+The shared CPR adapter supplies ordered RCR BPJDet-S body boxes and crops,
 CLIP ViT-B/32 Hungarian anchors with disjoint member expansion, explicitly flagged
 full-image fallbacks, and rectangular Partial SetMatch with mean aggregation.
 This is a benchmark adaptation of native representation/scoring. No evaluation

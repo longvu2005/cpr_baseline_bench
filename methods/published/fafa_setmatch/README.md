@@ -20,7 +20,7 @@ source commit `da764bc3c158dc5286e4b65bfa4c3bbd8cf22296`:
 `subjects[].select_text` remains exclusively for reference CLIP localization.
 This change affects only `fafa_setmatch`, not other benchmark methods.
 
-The shared CPR adapter supplies Grounding DINO detections, identical ordered crops,
+The shared CPR adapter supplies ordered RCR BPJDet-S body boxes and crops,
 CLIP ViT-B/32 Hungarian anchors with disjoint member expansion, explicitly flagged
 full-image fallbacks, and rectangular Partial SetMatch with mean aggregation.
 This is a benchmark adaptation of native representation/scoring. No evaluation
